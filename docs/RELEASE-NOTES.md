@@ -1,5 +1,7 @@
 # QuorumRelay release notes
 
+License note: versions already released keep the license they shipped with (AGPL-3.0-only); new versions are Apache-2.0 for code and CC BY 4.0 for documents.
+
 ## 0.1.0.dev15 · November 18, 2026
 
 - **TownCloud:** Fixed agenda, minutes and packet retrieval for the direct published listing and municipal pages that embed it. The retrieval uses the same source format selection as discovery and keeps the existing scoped download-origin checks. Further TownCloud writes remain parked. [Reader guide](TOWNCLOUD-AGENDA.md)

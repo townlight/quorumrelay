@@ -1,8 +1,9 @@
 # Contributing
 
 QuorumRelay is public source under the Townlight organization. Read the current
-source and provider evidence before changing behavior. The repository currently
-has no license file; this guide does not invent or select one.
+source and provider evidence before changing behavior. Townlight-owned source
+code is licensed under the Apache License, Version 2.0; documents are licensed
+under CC BY 4.0. See [LICENSE](LICENSE).
 
 ## Local development
 
