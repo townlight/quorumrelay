@@ -21,7 +21,7 @@
     {
       "kind": "fixture",
       "path": "tests/fixtures/onbase-search/fitchburg-council-2026.html",
-      "sha256": "7a9076f4bb9770b30230b1d6f62ef347c58ed432cd983fd43968c29ddaa65f3a"
+      "sha256": "d5b84e7fc685c129a2c6ba49a0a73a02e66a27debc94a28d8d0f81206409fbde"
     },
     {
       "kind": "test",

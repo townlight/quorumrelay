@@ -18,7 +18,7 @@ def test_actual_calendar_preserves_native_ids_supplied_documents_and_player():
     assert record["meeting_date"] == "2026-11-02"
     assert record["documents"][0]["kind"] == "agenda"
     assert any(d["kind"] == "minutes" for d in record["documents"])
-    assert record["recordings"][0]["url"] == "https://play.champds.com/yumacoaz/event/657"
+    assert record["recordings"][0]["url"] == "https://play.example.org/made-up/event/657"
     assert "body" not in record
 
 

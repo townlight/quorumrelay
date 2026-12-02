@@ -16,8 +16,8 @@
       "method": "POST",
       "status": 200,
       "final_url": "https://www.townhallstreams.com/town.php?id=31",
-      "bytes": 44219,
-      "sha256": "5cce84be92d82e0cd1189c1064acef57624b8758a361243dfa1767988a320b2c",
+      "bytes": 6656,
+      "sha256": "ae46616d8a639b657a9e457ebc55d87bbded6697e7903325860a84a473ab8344",
       "content_type": "text/html; charset=UTF-8"
     }
   ],
@@ -28,7 +28,7 @@
     },
     {
       "path": "docs/capabilities/evidence/townhall-public-search/results.html",
-      "sha256": "ba7a2235f3d6e95ca8f74ef0f446b68e56bf426cd9e5def2960b0e9903672492"
+      "sha256": "ae46616d8a639b657a9e457ebc55d87bbded6697e7903325860a84a473ab8344"
     }
   ],
   "request_contract": {

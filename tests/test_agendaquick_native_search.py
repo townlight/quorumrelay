@@ -114,7 +114,7 @@ def test_observed_form_posts_exact_fields_preserves_capture_and_matches_metadata
 
 
 def test_hit_limit_does_not_cut_off_later_candidate_on_same_page():
-    result, _ = run(request(terms=("Council", "Western Arizona Council of Governments"),
+    result, _ = run(request(terms=("Council", "Example Regional Council of Governments"),
                          query_extra={"limit": 1}))
 
     assert [hit["identity"]["external_id"] for hit in result.data["hits"]] == ["13971"]

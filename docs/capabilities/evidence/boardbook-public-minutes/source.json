@@ -3,7 +3,7 @@
   "kind": "observed_public_response",
   "lead": {
     "path": "tests/fixtures/baseline/boardbook.response",
-    "sha256": "8d205d2528ceb6d8d8e72b3419ce4a889fc7f08dd1c72a35d596813c38b6ebbb",
+    "sha256": "c3846a95d5e30b8fab2ddfbd0d68810aae59f373bed7a54b1b0e0771c8f33c86",
     "scope": "Original saved organization3307 listing supplies exact Minutes755664 link; no guessed path or new tenant survey."
   },
   "request": {
@@ -14,8 +14,8 @@
     "redirects": false,
     "status": 200,
     "content_type": "text/html",
-    "bytes": 91781,
-    "sha256": "97973d79ec8860d5eed416ba04ebceff191ec312ba94d955a2a22ae7fc8ba3f1",
+    "bytes": 12365,
+    "sha256": "3358be00838b2a975d7166d3881d4b70bf28abf7a0305a1249a45667ef96bc13",
     "response_url": "https://meetings.boardbook.org/Public/Minutes/3307?meeting=755664"
   },
   "capture_path": "tests/fixtures/boardbook-minutes-755664.html",

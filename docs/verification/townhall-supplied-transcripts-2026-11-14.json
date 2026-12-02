@@ -50,12 +50,12 @@
     {
       "kind": "fixture",
       "path": "tests/fixtures/townhall-transcripts/hollis-74003.html",
-      "sha256": "7512a8514ee177b8eff45568dee246d6efb28f681f04b1f5cda5569fe6e316b7"
+      "sha256": "cd19e052de6af89054f0adde03f69609a03f928c6851497ee1ead7e2be0296e3"
     },
     {
       "kind": "fixture",
       "path": "tests/fixtures/townhall-transcripts/location31-77576.html",
-      "sha256": "59b2838bf5fc8ee7caa20a1dd5878b72637df535b5b7b8837e0d48167e5ae65a"
+      "sha256": "a9bc1739e44bdb9b8c7677e88273f806a81214a9d8e5a8f97ce42b70a81f4cac"
     },
     {
       "kind": "test",

@@ -10982,7 +10982,7 @@
           "findings": "One current public GET maps42typed native index entries/37exact local hits.20new/180affected tests passed. Follow-up exact-response-expression validation:3pre-fix failures and5new cases per provider;47combined native-search checks passed.",
           "limits": "Search entry IDs are not canonical meeting/item/document IDs; no inferred parent/date/body, fulltext/catalog completeness, server paging or write.",
           "fixture_path": "docs/capabilities/evidence/boardbook-public-search/results.html",
-          "fixture_sha256": "10a025c84ec3b357faf8dc01934e07ff76cb0258c25a5961dd7a2e390477a30c",
+          "fixture_sha256": "17ccbf6c6ed49e64fd8ad6d90c29e11da8eedfc1c0f3b6d183747a91d1a1788b",
           "receipt_path": "docs/verification/boardbook-native-search-2026-11-15.json",
           "receipt_sha256": "15f968736d8335a8fb6fda2f8ace6b67642249c5ade755de7a1a61c2ccaf62fb",
           "synthetic_execution": {
@@ -11012,7 +11012,7 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/boardbook-public-search/source.json",
-                "sha256": "46b9dcbcdb18b8b2e43cb2d3a43bab89ea017ac19bfad4df4214a3291feaabd5"
+                "sha256": "2d2f8d5597b9206fe50d3905b3a6f839de11b322b3f3a17e7c8af61fb880c640"
               },
               {
                 "kind": "vendor_contract",
@@ -20187,12 +20187,12 @@
               {
                 "kind": "fixture",
                 "path": "tests/fixtures/townhall-transcripts/hollis-74003.html",
-                "sha256": "7512a8514ee177b8eff45568dee246d6efb28f681f04b1f5cda5569fe6e316b7"
+                "sha256": "cd19e052de6af89054f0adde03f69609a03f928c6851497ee1ead7e2be0296e3"
               },
               {
                 "kind": "fixture",
                 "path": "tests/fixtures/townhall-transcripts/location31-77576.html",
-                "sha256": "59b2838bf5fc8ee7caa20a1dd5878b72637df535b5b7b8837e0d48167e5ae65a"
+                "sha256": "a9bc1739e44bdb9b8c7677e88273f806a81214a9d8e5a8f97ce42b70a81f4cac"
               },
               {
                 "kind": "test",
@@ -20216,7 +20216,7 @@
           "findings": "Current baseline-matched POST returns39archived native meetings.17new/183affected cases passed. Follow-up exact-response-expression validation:3pre-fix failures and5new cases per provider;47combined native-search checks passed.",
           "limits": "One rendered result capture, not full catalog/server paging/fulltext; body/nonmeeting filters unavailable.",
           "fixture_path": "docs/capabilities/evidence/townhall-public-search/results.html",
-          "fixture_sha256": "ba7a2235f3d6e95ca8f74ef0f446b68e56bf426cd9e5def2960b0e9903672492",
+          "fixture_sha256": "ae46616d8a639b657a9e457ebc55d87bbded6697e7903325860a84a473ab8344",
           "receipt_path": "docs/verification/townhall-native-search-2026-11-15.json",
           "receipt_sha256": "01c6ac06c7268b6dd9d1c0d343295ebfb4a7056066de294d356cc9cb603f40c0",
           "synthetic_execution": {
@@ -20246,7 +20246,7 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/townhall-public-search/source.json",
-                "sha256": "e400d7b5b5f862dcef8499cd13501e20bdf8954dd909a3110b77a85dae1f899b"
+                "sha256": "febeca67a8f9d0778459c28d1e6412db4f6637224c4331b65483488e58cf0def"
               },
               {
                 "kind": "vendor_contract",
@@ -23112,7 +23112,7 @@
           "receipt_path": "docs/verification/onbase-native-search-2026-11-14.json",
           "receipt_sha256": "9fa18a2723e43deabc953df34a962c966d9c583aefcdd56a6cf453fe14702e6c",
           "fixture_path": "tests/fixtures/onbase-search/fitchburg-council-2026.html",
-          "fixture_sha256": "7a9076f4bb9770b30230b1d6f62ef347c58ed432cd983fd43968c29ddaa65f3a",
+          "fixture_sha256": "d5b84e7fc685c129a2c6ba49a0a73a02e66a27debc94a28d8d0f81206409fbde",
           "limits": "Only This Year candidates on known Fitchburg deployment; cap and full-text/paging/history limits explicit.",
           "synthetic_execution": {
             "provider": "onbase",
@@ -23142,7 +23142,7 @@
               {
                 "kind": "fixture",
                 "path": "tests/fixtures/onbase-search/fitchburg-council-2026.html",
-                "sha256": "7a9076f4bb9770b30230b1d6f62ef347c58ed432cd983fd43968c29ddaa65f3a"
+                "sha256": "d5b84e7fc685c129a2c6ba49a0a73a02e66a27debc94a28d8d0f81206409fbde"
               },
               {
                 "kind": "test",
@@ -23162,7 +23162,7 @@
           "proof_level": "bounded_public_http_capture_not_engine_acceptance",
           "observation_date": "2026-11-15",
           "fixture_path": "docs/capabilities/evidence/onbase-minutes/wrapper-3831.html",
-          "fixture_sha256": "d2b1d3a19efe3e066c08c017ede93bb38d7ced9324b2f345420b24bb8b50fa6b",
+          "fixture_sha256": "02dc5e2c4389e8da5a9e9fa62c624e149cf864a63592717df03a081ecfda7cb0",
           "findings": "Same-origin supplied Minutes wrapper20012619bytes; declared accessible Minutes2002251bytes with meeting heading and empty outline. Exact accessible bytes/hash and parent-listing membership in source.json.",
           "limits": "Does not establish nonempty Minutes/motion/vote DOM, actual absence of meeting actions, PDF content or an outside-only dependency; erroneous2595cross-context probe excluded."
         },

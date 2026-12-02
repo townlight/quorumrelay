@@ -39,18 +39,18 @@ class Network:
 
 
 def test_actual_player_retains_native_identity_date_supplied_text_and_locators():
-    assert hashlib.sha256(PLAYER).hexdigest() == "49a8c48840487bb21d5c2552eb20015eeb7715d6f308d11befb801d694497d6a"
+    assert hashlib.sha256(PLAYER).hexdigest() == "261482ab21c1b1ff5ea34bd7c5be27a3815af0df3e0d5445da96c584572c5f0d"
     result = create_engine().normalize(SOURCE, PLAYER, input_format=SOURCE.input_format)
     assert result.status == "completed", result.public_dict()
     record, = result.data["records"]
     assert record["identity"]["external_id"] == "405841" and record["identity"]["record_type"] == "meeting"
     value = record["normalized"]
     assert value["meeting_date"] == "2026-11-03"
-    assert value["title"] == "Parks and Recreation Advisory Board Meeting"
+    assert value["title"] == "Made-up Parks Board Meeting"
     assert value["recordings"][0]["caption_tracks"][0]["url"] == TARGET
     assert value["recordings"][0]["url"].endswith("playlist.m3u8?wowzacaptionfile=none")
-    assert len(value["supplied_transcript_text"]) == 62736
-    assert "WE'RE GOING TO CALL THIS MEETING TO ORDER" in value["supplied_transcript_text"]
+    assert len(value["supplied_transcript_text"]) == 242
+    assert "Welcome to the made-up board meeting" in value["supplied_transcript_text"]
     assert record["text"][0]["text"] == value["supplied_transcript_text"]
     assert not {"votes", "motions", "attendance", "agenda_items"} & value.keys()
     assert base64.b64decode(result.data["capture"]["content_base64"]) == PLAYER
@@ -93,7 +93,7 @@ def test_actual_supplied_webvtt_persists_searches_reopens_and_exports_exactly(tm
 @pytest.mark.parametrize("before,after", [
     (b'href="/videos/405841/transcript"', b'href="/videos/405842/transcript"'),
     (b'id="transcript-fragments"', b'id="other-fragments"'),
-    (b'Nov 03, 2026 Parks', b'bad date Parks'),
+    (b'Nov 03, 2026 Made-up', b'bad date Made-up'),
     (b'id="vjs-player"', b'id="other-player"'),
     (b'src="https://swagit-video.granicus.com/', b'src="http://swagit-video.granicus.com/'),
     (b'player.src({type:', b'notPlayer.src({type:'),

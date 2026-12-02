@@ -61,7 +61,7 @@ def test_observed_capped_search_keeps_native_ids_exact_capture_and_local_matchin
     assert len(bundle["records"]) == 100
     first = bundle["records"][0]
     assert first["identity"]["external_id"] == "3595"
-    assert first["normalized"]["title"] == "Board of Public Works"
+    assert first["normalized"]["title"] == "Made-up Public Works Board"
     fileless = next(r for r in bundle["records"] if r["identity"]["external_id"] == "3686")
     assert fileless["normalized"]["documents"] == []
     assert fileless["normalized"]["url"] == SOURCE["url"]

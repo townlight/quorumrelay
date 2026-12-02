@@ -93,10 +93,10 @@
     "input_format": "boardbook-html",
     "file": "boardbook.response",
     "connector": "boardbook",
-    "sha256": "8d205d2528ceb6d8d8e72b3419ce4a889fc7f08dd1c72a35d596813c38b6ebbb",
+    "sha256": "c3846a95d5e30b8fab2ddfbd0d68810aae59f373bed7a54b1b0e0771c8f33c86",
     "source_url": "https://meetings.boardbook.org/Public/Organization/3307",
-    "original_output_sha256": "be042174eecb7ffebf7c57838b5fbbbfebc737c09c6ab24a492d46739d67c0a0",
-    "original_record_count": 33,
+    "original_output_sha256": "6cce76731859e54c5b9ef61996c8b593da5943599262992119d9ea1eeaf8f457",
+    "original_record_count": 1,
     "original_namespace": "//meetings.boardbook.org/Public/Organization/3307"
   },
   {
@@ -123,10 +123,10 @@
     "input_format": "civicweb-html",
     "file": "civicweb-types.response",
     "connector": "civicweb",
-    "sha256": "91ed3c7ed7af725105c1cca96cd920e72b304f78bdd87cf9d19a53ea49d927ba",
+    "sha256": "ce6de932d9ba0c40d4ca1a38c0a786af40f143e32a630c0b91b3deccb53ea39c",
     "source_url": "https://sonomacity.civicweb.net/Portal/MeetingTypeList.aspx",
-    "original_output_sha256": "5fae86880afc939a75af74bb3ad641d585dff6cbe9345c9d72bb323fe63398d0",
-    "original_record_count": 45,
+    "original_output_sha256": "084088d101cdd0ec9b772f180a99aed830c5f92689d07412a0607b4fb25d93c1",
+    "original_record_count": 1,
     "original_namespace": "//sonomacity.civicweb.net"
   },
   {
@@ -183,20 +183,20 @@
     "input_format": "agendaquick-html",
     "file": "destiny.response",
     "connector": "destiny-agendaquick",
-    "sha256": "cc1d9243b7a6c57a1521b7d3e25674f80ccb41dc3f07679ec1864ac75cd1c5f3",
+    "sha256": "44bb2047c5ebb1362023cdfef7404219009e598217e055085c0ac67ba5246363",
     "source_url": "https://public.destinyhosted.com/agenda_publish.cfm?id=35247",
-    "original_output_sha256": "0700c0a55cd2b925fc93a6f0a4375bea077496f1d654340a03e46a02682a4cf4",
-    "original_record_count": 10,
+    "original_output_sha256": "5cc4d19e1d785307ebd1721c6a23c70a6f252988383fd8a789ba66461e7ca449",
+    "original_record_count": 1,
     "original_namespace": "//public.destinyhosted.com/35247"
   },
   {
     "input_format": "town-hall-streams-html",
     "file": "townhallstreams.response",
     "connector": "town-hall-streams",
-    "sha256": "d65c4341849351719adbcef41e2a3ee619ee886824d3e57da994c12478d7b1d2",
+    "sha256": "f86fa9126e1a07b285a521e1d088934b81badf7d750b95dcbc437a26584dddbf",
     "source_url": "https://www.townhallstreams.com/town.php?id=31",
-    "original_output_sha256": "57bf7227defea63486afc0e353f422fb90a902805bbf000ded535c922b62ab57",
-    "original_record_count": 415,
+    "original_output_sha256": "f360195a5d9eec7dd28a378e2e3e0854d3ad476db5cce04620ff79208f8cc58e",
+    "original_record_count": 1,
     "original_namespace": "//townhallstreams.com?location_id=31"
   },
   {
@@ -223,20 +223,20 @@
     "input_format": "onbase-agenda-online-html",
     "file": "onbase.response",
     "connector": "onbase",
-    "sha256": "b041b207319cf144991681655cd8dc2a4e0cdf2dfe2db3e49d738945b2850e3b",
+    "sha256": "2975e9a9b40af9bc07dc0963994ae4b84327e0e287dd41b3d82933c321a0d19c",
     "source_url": "https://ecm.cityofsantacruz.com/OnBaseAgendaOnline/",
-    "original_output_sha256": "305ec2a5ba9d056f433b4b316f00c208a8f8b021cd1848ac3510f74ed4e159fb",
-    "original_record_count": 73,
+    "original_output_sha256": "f64f6014f51dc2b3d2ba667ecd8f9d8075b5b9b8d6ead270ce0fdf84c90df0a1",
+    "original_record_count": 1,
     "original_namespace": "//ecm.cityofsantacruz.com/onbaseagendaonline"
   },
   {
     "input_format": "laserfiche-folder-html",
     "file": "laserfiche-docs.response",
     "connector": "laserfiche-weblink",
-    "sha256": "a45a69807f4640f9a060837329c91b043ed0d88b516fb5dc60569a04e49f5eae",
+    "sha256": "53761733cb97a7094297e747d3c7a8ed05f1b3adab35c2655c1821f05c3f3b4c",
     "source_url": "https://documents.redwoodcity.org/PublicWeblink/0/fol/517168/Row1.aspx",
-    "original_output_sha256": "99d0fe4b389551d95f907205851a8b00dc5ba5a3431a8990a580d6b16f2ab392",
-    "original_record_count": 19,
+    "original_output_sha256": "487a435df8f00ab7cb555cde8159120740eeae7074892b2f897fc567b90422a8",
+    "original_record_count": 1,
     "original_namespace": "//documents.redwoodcity.org/publicweblink"
   },
   {
@@ -273,9 +273,9 @@
     "input_format": "clerkbase-document-html",
     "file": "clerkbase.response",
     "connector": "clerkbase",
-    "sha256": "4e52d7180ad967269ab471e62ee4d567059b7b6c3995c6937d06bea5f687ba65",
+    "sha256": "43797d7d2db985c4ba8f5d13041e95ca0637047a24afe97306756215ffc0772c",
     "source_url": "https://clerkshq.com/Content/Richmond-ri/council/2022/apr19_22tc.htm",
-    "original_output_sha256": "d8cb0a92385b48dcc8dd5e649971f54a05b7de642e3bfefbdfce5e68cd3eb730",
+    "original_output_sha256": "2e1f0a2345eac3abe3dd61d441ed9a99b551d28fe103686a6c1e3d9b8de96678",
     "original_record_count": 1,
     "original_namespace": "//clerkshq.com"
   },

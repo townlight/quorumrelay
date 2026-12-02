@@ -1,7 +1,7 @@
 {
   "source_url": "https://telvue.com/knowledgebase/cloudcast-mrss/",
-  "sha256": "f07910240e3325300457571f0b714fca61503e9d5d10778fd48300ff4f7b1f64",
-  "byte_length": 966635,
+  "sha256": "4f6f451ac0a4a4f70adae69d356b3b64f3053ab79c570ca6fc83e0253450157d",
+  "byte_length": 1194,
   "contract": "Published CloudCast player MRSS; recent optional positive count; descending creation time; media group variants and cloudcast extension; not Connect writes or HyperCaster",
   "proof": "Vendor documentation plus synthetic engine fixtures; no catalog or playback completeness claim",
   "public_sample": {
