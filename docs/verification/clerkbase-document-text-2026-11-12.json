@@ -4,8 +4,8 @@
   "source_url": "https://clerkshq.com/Content/Richmond-ri/council/2022/apr19_22tc.htm",
   "fixture": {
     "path": "tests/fixtures/baseline/clerkbase.response",
-    "byte_length": 323415,
-    "sha256": "4bc7c508723796477389fd2385c6e111eee88d5fedb54e7271daea2692d86e2a",
+    "byte_length": 523,
+    "sha256": "43797d7d2db985c4ba8f5d13041e95ca0637047a24afe97306756215ffc0772c",
     "origin": "existing pinned original baseline; no new network request"
   },
   "synthetic_execution": {

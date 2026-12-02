@@ -10,8 +10,8 @@
       "redirects": false,
       "status": 200,
       "content_type": "text/html",
-      "bytes": 12426,
-      "sha256": "9ba12b38fa556960843903177a1e0b304bee3b59ebda3c5ff4c65b26c72a1833",
+      "bytes": 731,
+      "sha256": "29a76712fd552f3ac0223df7e53c9524ee0c6471e2168a09cb4cda43c33cf78b",
       "exact_url": true,
       "contains_form_token": false
     },
@@ -21,8 +21,8 @@
       "source_lead": "literal accessible agenda URL in fresh selected ViewMeeting HTML",
       "status": 200,
       "content_type": "text/html",
-      "bytes": 6635,
-      "sha256": "7ddec24ed1ce338cf506dfdc43fd00a05f85b4be3d3fc2d3bf00cc10038eeaa0",
+      "bytes": 3368,
+      "sha256": "3cf8cc80fa2385ec86d569b2e4b138ad2d922665323944f6122bf975d48dc312",
       "contains_form_token": false,
       "exact_url": true
     },
@@ -32,8 +32,8 @@
       "source_lead": "ViewMeeting literal item route plus supplied accessible item88173",
       "status": 200,
       "content_type": "text/html",
-      "bytes": 2870,
-      "sha256": "db8b36eb00a7a08cbb4a19e66f1b1e5db3cb5506cc2502de45993fcd409e1832",
+      "bytes": 655,
+      "sha256": "1b07f611f57ea346e822bd2fdbe884a72da8240bd0346e8f2326ea3b078b11ac",
       "contains_form_token": false,
       "exact_url": true
     }

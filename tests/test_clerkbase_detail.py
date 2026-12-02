@@ -21,8 +21,8 @@ def test_exact_saved_document_text_search_export_and_legacy_parity():
     assert result.status == "completed", result.public_dict()
     record, = result.data["records"]
     value = record["normalized"]
-    assert "American Rescue Plan Funding" in value["document_text"]
-    assert any("Ukrainian people" in p["text"] for p in value["document_paragraphs"])
+    assert "Example Recovery Plan Funding" in value["document_text"]
+    assert any("Example People" in p["text"] for p in value["document_paragraphs"])
     assert "body" not in value and "votes" not in value and "agenda_items" not in value
     assert record["identity"]["external_id"] == "/content/richmond-ri/council/2022/apr19_22tc.htm"
     assert record["identity"]["derivation"] == "url_path"
@@ -30,7 +30,7 @@ def test_exact_saved_document_text_search_export_and_legacy_parity():
     assert record["text"][0]["provenance"]["capture_sha256"] == hashlib.sha256(CAPTURE).hexdigest()
     assert base64.b64decode(result.data["capture"]["content_base64"]) == CAPTURE
     assert result.data["compatibility"]["meetings"] == compat.read_clerkbase(SOURCE.url, CAPTURE)
-    searched = engine.execute("search", {"bundle": result.data, "query": {"terms": ["American Rescue Plan Funding"]}})
+    searched = engine.execute("search", {"bundle": result.data, "query": {"terms": ["Example Recovery Plan Funding"]}})
     assert len(searched.data["hits"]) == 1, searched.public_dict()
     exported = engine.execute("export", {"bundle": result.data, "format": "json"})
     assert read_bundle(base64.b64decode(exported.data["content_base64"]), format="json") == result.data
@@ -50,14 +50,14 @@ def test_configured_default_document_get_retains_same_rich_text():
     result = engine.discover(replace(SOURCE, input_format=None))
     assert result.status == "partial", result.public_dict()
     assert len(result.data["records"]) == 1
-    assert "American Rescue Plan Funding" in result.data["records"][0]["normalized"]["document_text"]
+    assert "Example Recovery Plan Funding" in result.data["records"][0]["normalized"]["document_text"]
     assert transport.calls == [SOURCE.url]
 
 
 def test_text_revision_changes_rich_digest_without_changing_legacy_identity_or_projection():
     engine = create_engine()
     before = engine.normalize(SOURCE, CAPTURE, input_format=SOURCE.input_format).data
-    changed = CAPTURE.replace(b"American Rescue Plan Funding", b"Updated Rescue Plan Funding")
+    changed = CAPTURE.replace(b"Example Recovery Plan Funding", b"Updated Recovery Plan Funding")
     assert changed != CAPTURE
     after = engine.normalize(SOURCE, changed, input_format=SOURCE.input_format).data
     assert before["records"][0]["identity"] == after["records"][0]["identity"]

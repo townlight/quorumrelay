@@ -33,7 +33,7 @@ class Network:
 
 
 def test_actual_native_hierarchy_action_source_fields_and_raw_capture():
-    assert hashlib.sha256(CONTENT).hexdigest() == "97973d79ec8860d5eed416ba04ebceff191ec312ba94d955a2a22ae7fc8ba3f1"
+    assert hashlib.sha256(CONTENT).hexdigest() == "3358be00838b2a975d7166d3881d4b70bf28abf7a0305a1249a45667ef96bc13"
     result = create_engine().normalize(SOURCE, CONTENT, input_format=SOURCE.input_format)
     assert result.status == "completed", result.public_dict()
     assert len(result.data["records"]) == 27
@@ -46,7 +46,7 @@ def test_actual_native_hierarchy_action_source_fields_and_raw_capture():
     assert row["identity"]["parent"]["external_id"] == "18486087"
     assert row["identity"]["parent"]["parent"] == meeting["identity"]
     action, = row["normalized"]["source_fields"]["Actions"]
-    assert "Benson: Yea" in action and "No Action(s)" not in action
+    assert "Example: Yea" in action and "No Action(s)" not in action
     assert row["text"][-1]["field"] == "source_fields.Actions" and row["text"][-1]["text"] == action
     assert not {"votes", "motions", "attendance"} & row["normalized"].keys()
     assert base64.b64decode(result.data["capture"]["content_base64"]) == CONTENT
@@ -63,7 +63,7 @@ def test_default_fetch_attachment_search_persistence_reopen_retry_and_zip(tmp_pa
     attachment = engine.fetch_attachment(SOURCE, result.data["records"][0], index=0, capture=CONTENT, context=caller)
     assert attachment.status == "completed", attachment.public_dict()
     reopened = create_engine(storage=SQLiteStorage(tmp_path / "data.sqlite"))
-    found = reopened.execute("search", {"query": {"phrases": ["Benson: Yea"]}}, context=caller)
+    found = reopened.execute("search", {"query": {"phrases": ["Example: Yea"]}}, context=caller)
     assert found.data["hits"], found.public_dict()
     identities = [h["identity"] for h in found.data["hits"]]
     assert len({str(v) for v in identities}) == len(identities)

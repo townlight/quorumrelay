@@ -58,7 +58,7 @@ def test_actual_accessible_agenda_native_sections_items_parent_context_and_raw()
     records = result.data['records']
     assert len(records) == 12
     meeting = records[0]
-    assert meeting['normalized']['title'] == 'Commission on Aging Well'
+    assert meeting['normalized']['title'] == 'Made-up Commission on Parks'
     assert meeting['normalized']['meeting_date'] == '2026-11-12'
     assert meeting['normalized']['source_start'] == '2026-11-12T08:30:00'
     assert meeting['normalized']['time_zone_status'] == 'unknown' and 'body' not in meeting['normalized']
@@ -125,7 +125,7 @@ def test_detail_persist_reopen_search_and_interchange_keep_native_children_and_c
     repeated = owner.execute('import_bundle', {'result': result.public_dict(), 'persist': True})
     assert repeated.data['changes'][0]['outcome'] == 'unchanged'
     reopened = create_engine(storage=SQLiteStorage(tmp_path / 'source.sqlite'))
-    found = reopened.execute('search', {'query': {'phrases': ['Draft Minutes']}})
+    found = reopened.execute('search', {'query': {'phrases': ['Made-up Draft Notes']}})
     assert found.status == 'partial' and len(found.data['hits']) == 1, found.public_dict()
     assert any(match.get('citation_url') == ITEM_URL for match in found.data['hits'][0]['matches'])
     exported = reopened.execute('export', {'bundle': result.data, 'format': 'zip'})
@@ -162,7 +162,7 @@ def test_wrong_context_never_follows_foreign_or_unsupplied_item(mutation):
     elif mutation == 'item_missing':
         transport.pages[AGENDA_URL] = AGENDA.replace(b'loadAgendaItem(88173)', b'loadAgendaItem(99999)')
     elif mutation == 'wrong_title':
-        transport.pages[ITEM_URL] = ITEM.replace(b'Draft Minutes', b'Foreign Item')
+        transport.pages[ITEM_URL] = ITEM.replace(b'Made-up Draft Notes', b'Foreign Item')
     elif mutation == 'foreign_attachment':
         transport.pages[ITEM_URL] = ITEM.replace(b'meetingId=3825', b'meetingId=9999')
     elif mutation == 'response_url':
@@ -225,10 +225,10 @@ def test_selected_section_capture_membership_and_storage_roundtrip(tmp_path):
     assert section['identity']['record_type'] == 'agenda_section'
     assert section['identity']['external_id'] == '54973'
     assert section['identity']['parent']['external_id'] == '3825'
-    assert section['normalized']['title'] == 'Approval Of Minutes'
+    assert section['normalized']['title'] == 'Approval Of Records'
     assert section['normalized']['documents'] == []
     assert base64.b64decode(parsed.data['capture']['content_base64']) == SECTION
-    assert parsed.data['capture']['sha256'] == '68c0fe67270a2cc774e49f517975e12b2d035b495e122be87d253c25c89eeafb'
+    assert parsed.data['capture']['sha256'] == '807f396a065f6bfede8e8115b2ac2d37bdd183ea5b8caa144f976f85e2ba4335'
     transport = Transport()
     result = create_engine(provider_transport=transport).fetch_related(
         SOURCE, '3825', 'agenda_section', external_id='54973')
@@ -265,7 +265,7 @@ def test_selected_section_rejects_unverified_detail_and_retains_membership(mutat
     elif mutation == 'opposite_kind':
         transport.pages[AGENDA_URL] = AGENDA.replace(b'loadAgendaSection(54973)', b'loadAgendaItem(54973)')
     elif mutation == 'title':
-        transport.pages[SECTION_URL] = SECTION.replace(b'Approval Of Minutes', b'Foreign Section')
+        transport.pages[SECTION_URL] = SECTION.replace(b'Approval Of Records', b'Foreign Section')
     elif mutation == 'context':
         transport.urls[SECTION_URL] = SECTION_URL.replace('3825', '9999')
     elif mutation == 'attachment':

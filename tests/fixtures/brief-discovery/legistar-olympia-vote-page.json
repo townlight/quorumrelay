@@ -1,1 +1,56 @@
-[{"VoteId":30763,"VoteGuid":"EBE9E5F3-D9DF-4FEE-AFD9-96B94C8B010A","VoteLastModifiedUtc":"2026-11-11T02:19:20.28","VoteRowVersion":"AAAAAADbfhg=","VotePersonId":776,"VotePersonName":"Dontae Payne","VoteValueId":16,"VoteValueName":"Aye","VoteSort":861,"VoteResult":1,"VoteEventItemId":102964},{"VoteId":30764,"VoteGuid":"960DA00A-B1B5-40D5-8B96-F97C7650E53D","VoteLastModifiedUtc":"2026-11-11T02:19:20.3","VoteRowVersion":"AAAAAADbfhc=","VotePersonId":702,"VotePersonName":"Yến Huỳnh","VoteValueId":16,"VoteValueName":"Aye","VoteSort":954,"VoteResult":1,"VoteEventItemId":102964},{"VoteId":30765,"VoteGuid":"2B0C0AEA-90B3-477E-A701-F271C8BCCE46","VoteLastModifiedUtc":"2026-11-11T02:19:20.307","VoteRowVersion":"AAAAAADbfhY=","VotePersonId":689,"VotePersonName":"Dani Madrone","VoteValueId":16,"VoteValueName":"Aye","VoteSort":1268,"VoteResult":1,"VoteEventItemId":102964}]
+[
+  {
+    "VoteId": 701,
+    "VoteEventItemId": 42,
+    "VotePersonId": 901,
+    "VotePersonName": "Alder Madeup",
+    "VoteValueId": 1,
+    "VoteValueName": "Aye",
+    "VoteSort": 1,
+    "VoteResult": "Carried",
+    "VoteRowVersion": "AAAAAA==",
+    "VoteLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  },
+  {
+    "VoteId": 702,
+    "VoteEventItemId": 42,
+    "VotePersonId": 902,
+    "VotePersonName": "Clerk Sample",
+    "VoteValueId": 1,
+    "VoteValueName": "Aye",
+    "VoteSort": 2,
+    "VoteResult": "Carried",
+    "VoteRowVersion": "AAAAAA==",
+    "VoteLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  },
+  {
+    "VoteId": 703,
+    "VoteEventItemId": 42,
+    "VotePersonId": 903,
+    "VotePersonName": "Mayor Placeholder",
+    "VoteValueId": 2,
+    "VoteValueName": "Present",
+    "VoteSort": 3,
+    "VoteResult": "Carried",
+    "VoteRowVersion": "AAAAAA==",
+    "VoteLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  }
+]

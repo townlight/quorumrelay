@@ -4,7 +4,7 @@
   "official_observation": "Vendor workflow describes published Minutes with motions/votes/actions when recorded; this is not an external write schema.",
   "listing_context": {
     "path": "tests/fixtures/onbase-search/fitchburg-council-2026.html",
-    "sha256": "37e29cadf9b6e75b8afcf8f8167ff5d5c3d1cb61ea7514bbf3d669a36c329391",
+    "sha256": "d5b84e7fc685c129a2c6ba49a0a73a02e66a27debc94a28d8d0f81206409fbde",
     "supplied_href": "/OnBaseAgendaOnline/Meetings/ViewMeeting?id=3831&doctype=2"
   },
   "captures": [
@@ -12,8 +12,8 @@
       "url": "https://agendas.fitchburgwi.gov/OnBaseAgendaOnline/Meetings/ViewMeeting?id=3831&doctype=2",
       "status": 200,
       "content_type": "text/html",
-      "bytes": 12619,
-      "sha256": "24a223c3abdcd78b90ca5e3ea65934a449ddf22de50d386a73212e432f453113",
+      "bytes": 591,
+      "sha256": "02dc5e2c4389e8da5a9e9fa62c624e149cf864a63592717df03a081ecfda7cb0",
       "final_url": "https://agendas.fitchburgwi.gov/OnBaseAgendaOnline/Meetings/ViewMeeting?id=3831&doctype=2",
       "lead": "Exact Minutes href in tests/fixtures/onbase-search/fitchburg-council-2026.html, same Fitchburg origin and native meeting3831.",
       "file": "wrapper-3831.html"

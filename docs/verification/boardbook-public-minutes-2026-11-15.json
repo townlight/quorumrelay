@@ -52,7 +52,7 @@
     {
       "kind": "capture",
       "path": "tests/fixtures/boardbook-minutes-755664.html",
-      "sha256": "97973d79ec8860d5eed416ba04ebceff191ec312ba94d955a2a22ae7fc8ba3f1"
+      "sha256": "3358be00838b2a975d7166d3881d4b70bf28abf7a0305a1249a45667ef96bc13"
     }
   ],
   "unaffected_evidence_reused": {

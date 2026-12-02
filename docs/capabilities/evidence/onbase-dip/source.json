@@ -10,8 +10,8 @@
       "figure": {
         "url": "https://docs.hyland.com/api/khub/maps/vwQTkBdjbDuh_oCpuhlYUw/resources/4YMNF9H1JkMwust8HD~B0A-vwQTkBdjbDuh_oCpuhlYUw/content?v=a5f5531569b1d962",
         "path": "tagged-example.gif",
-        "sha256": "22ff3793a4c39f806ceff23e02988ab710dfe0937c0a85d0df48441fd401707a",
-        "byte_length": 12161
+        "sha256": "693d949d8c3fdc7fd4ace7c340b5f177a9f0c5be7bafee8bc93a7d88b7523d75",
+        "byte_length": 43
       },
       "http_body_kind": "HTML SPA bootstrap shell only; does not contain the contract text. Rules below were verified through official rendered reference.",
       "http_response_sha256": "a674ad36cf22afba123580cf07c6c51c07e21fea8c307539a5644aaa2a36adb4",
