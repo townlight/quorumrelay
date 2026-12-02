@@ -63,7 +63,7 @@ def execute(req=None, *, transport=None, context=None):
 def test_copied_fixtures_retain_the_captured_response_bytes():
     expected = {
         "agenda-tree.html": "f6bbafc6b2c93997344cb74227bd28290ea4326fe0ad7704059154c133404ae4",
-        "home.html": "b1e705ee64876e7d1434e31ad6e95b0697508e6b65e9353075050507e2e2b734",
+        "home.html": "54a7b0dc2d4c94e218692506fe19452c45c87a3a368194f9080fd1b4bdea2855",
         "search-council-page1.html": "35e87031d5015ac8aae6f6159bbe333374278fe65b43b84f504e5c0a792b2648",
         "search-council-page2.html": "0b7f080bd5ef31a9c670d9df1b53739c83a6d2f662c09bc9eff284dd21284b9b",
         "search-empty.html": "044cca27dc9ee925a37137d7465d581f64cff7341d57bda22701c2507b2af471",

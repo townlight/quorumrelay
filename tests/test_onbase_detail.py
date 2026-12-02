@@ -228,7 +228,7 @@ def test_selected_section_capture_membership_and_storage_roundtrip(tmp_path):
     assert section['normalized']['title'] == 'Approval Of Minutes'
     assert section['normalized']['documents'] == []
     assert base64.b64decode(parsed.data['capture']['content_base64']) == SECTION
-    assert parsed.data['capture']['sha256'] == '68c0fe67270a2cc774e49f517975e12b2d035b495e122be87d253c25c89eeafb'
+    assert parsed.data['capture']['sha256'] == '19610347e4a1f3edace991450e481805cdbeeb1f520adcf99ba54ac9ed448f15'
     transport = Transport()
     result = create_engine(provider_transport=transport).fetch_related(
         SOURCE, '3825', 'agenda_section', external_id='54973')

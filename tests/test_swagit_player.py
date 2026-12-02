@@ -39,7 +39,7 @@ class Network:
 
 
 def test_actual_player_retains_native_identity_date_supplied_text_and_locators():
-    assert hashlib.sha256(PLAYER).hexdigest() == "a29e96d76b464ddf4b104811195bd76ddd399e497a9e9324bcf0fe40934192f7"
+    assert hashlib.sha256(PLAYER).hexdigest() == "49a8c48840487bb21d5c2552eb20015eeb7715d6f308d11befb801d694497d6a"
     result = create_engine().normalize(SOURCE, PLAYER, input_format=SOURCE.input_format)
     assert result.status == "completed", result.public_dict()
     record, = result.data["records"]

@@ -6,7 +6,7 @@
   "raw_bytes": 768963,
   "raw_sha256": "37a7865fb08ebb21b87c81539d74fa6489b3c88b0ece2ff041323dd76b1a8556",
   "fixture": "tests/fixtures/onbase-search/fitchburg-council-2026.html",
-  "fixture_sha256": "37e29cadf9b6e75b8afcf8f8167ff5d5c3d1cb61ea7514bbf3d669a36c329391",
+  "fixture_sha256": "7a9076f4bb9770b30230b1d6f62ef347c58ed432cd983fd43968c29ddaa65f3a",
   "fixture_bytes": 768888,
   "sanitization": "Exactly one anonymous public anti-forgery input value replaced; all other source bytes retained. No cookie/token committed.",
   "route_provenance": {

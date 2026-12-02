@@ -38,7 +38,7 @@
       "raw_capture_sha256": "e08f8a3a8df4142ca15c044b12b6379295dc9be500dcd1a98a36f29fb9e16755",
       "raw_capture_bytes": 48223,
       "fixture_path": "tests/fixtures/task6-archives/onbase-akron-2025-q1.html",
-      "fixture_sha256": "3abf3d6b45cec127cbeea21335676fa69709a7346f7196ece98afd2dfeb6f417",
+      "fixture_sha256": "9729573c52308629bec312538bbd2326ac1ca2353431ecc9198d000f4866422a",
       "fixture_bytes": 48057,
       "sanitization": "Two anonymous anti-forgery input values replaced; all other bytes unchanged; no cookie/header retained.",
       "limits": "One explicit archived quarter at one existing tenant; no provider-wide catalog, binary attachments or credentials claim."

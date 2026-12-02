@@ -24,11 +24,11 @@
   "raw_files": [
     {
       "path": "docs/capabilities/evidence/townhall-public-search/form.html",
-      "sha256": "57af7fe18c5502e951c743849a8b0a2643acbb78319490ff64e9f6f039c22841"
+      "sha256": "68df6839730331bc26ba9a7e13e416d7bd055187fafb698f67fd2b5777bfc31e"
     },
     {
       "path": "docs/capabilities/evidence/townhall-public-search/results.html",
-      "sha256": "5cce84be92d82e0cd1189c1064acef57624b8758a361243dfa1767988a320b2c"
+      "sha256": "ba7a2235f3d6e95ca8f74ef0f446b68e56bf426cd9e5def2960b0e9903672492"
     }
   ],
   "request_contract": {

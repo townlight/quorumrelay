@@ -3538,9 +3538,9 @@
               {
                 "path": "tests/test_primegov_documents.py",
                 "kind": "test",
-                "sha256": "b53e2801324d4f164176beb5cb76212a019a17995a0aa59a0b2c604b183702f8",
+                "sha256": "800781e695fb5fe8bea74fcfffeaa091924075df4810776a72e3206ec23f06b1",
                 "hash_policy": "test_source_crlf_to_lf",
-                "canonical_lf_sha256": "dccb3eca544d44d3f504a1f5c76428340bf9108a60d5a169608385d36d7801cd"
+                "canonical_lf_sha256": "800781e695fb5fe8bea74fcfffeaa091924075df4810776a72e3206ec23f06b1"
               },
               {
                 "path": "tests/test_primegov_native_search.py",
@@ -6763,7 +6763,7 @@
               {
                 "kind": "test",
                 "path": "tests/test_novus_minutes.py",
-                "sha256": "cf1304e52f2875ec40bcfc91eff229550385ac6bc57c8e7ac2b54a5a2ee2e61b"
+                "sha256": "50111fc664a45f11c712e52e071a7ce5d310a25ac88297d51c9be92fdca08280"
               }
             ],
             "scope": "Selected Novus rendered Minutes document with native parent binding, supplied text, bounds, persistence/search/reopen/ZIP. Existing format retained; no new provider or write contract."
@@ -7747,17 +7747,17 @@
               {
                 "kind": "source",
                 "path": "src/civic_data_connectors/providers/civicclerk_detail.py",
-                "sha256": "3c8911267c04e6deef817cdacc99ba9c3886af38aeab407422572d996546e64b"
+                "sha256": "64fe85b686bf2113bbbeb178e704f342eb301b905778a087ee1631aa40e4e75d"
               },
               {
                 "kind": "source",
                 "path": "src/civic_data_connectors/providers/discovery.py",
-                "sha256": "0c6d6e5fe84c574eb7a267eeac83c083856b729e347dcf140324c590027f4d8d"
+                "sha256": "49242545f7d7b9935748bb1afc7ea04cd6ded009b91e9d01ef98c6c0aa939664"
               },
               {
                 "kind": "source",
                 "path": "src/civic_data_connectors/providers/retrieval.py",
-                "sha256": "e24ad13a51fd155fac390faad510452f08aac48cd3cf250a7ddbe96d146634b7"
+                "sha256": "8a6b9bd102951534eaf5df9133c7419d5f51b888aeeeea001886c1776e3be066"
               },
               {
                 "kind": "test",
@@ -9881,7 +9881,7 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/essential-postman/routes.json",
-                "sha256": "3e764b069a40fe85b3bbf1661ea6d519e360603452e6992e5437e9c73f5a0a41"
+                "sha256": "0bf7e2af4ac37d36f803510222ae80fa8ba639e8ceb929322fd6afe91a883d2b"
               },
               {
                 "kind": "test",
@@ -10815,7 +10815,7 @@
           "access_scope": "public_research_only",
           "proof_level": "official_documentation",
           "fixture_path": "docs/capabilities/evidence/boardbook-vendor-guides/quick-reference.pdf",
-          "fixture_sha256": "d2df5f4a9f183d8a3d8ce8f04d41af68937ab555c9c2311454ca98940f8cc8e0"
+          "fixture_sha256": "7e0065e4f91f69069713afd61add618a91654d9f7a7430dedb0306b38523957e"
         },
         {
           "id": "boardbook-custom",
@@ -10833,7 +10833,7 @@
           "access_scope": "public_research_only",
           "proof_level": "official_documentation",
           "fixture_path": "docs/capabilities/evidence/boardbook-vendor-guides/custom-documents.pdf",
-          "fixture_sha256": "feb03fb016fb2d51caa1b9893761dea33477534a41fce327222996bb4d325211"
+          "fixture_sha256": "7e0065e4f91f69069713afd61add618a91654d9f7a7430dedb0306b38523957e"
         },
         {
           "id": "boardbook-tenant",
@@ -10957,12 +10957,12 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/boardbook-public-minutes/source.json",
-                "sha256": "53eda2a700323b727e42d86194b424776c20c7ef1ff46f082094d33fbc8d7dff"
+                "sha256": "22963cbd3f506d18fea50abf5ca983b7758aefdcfa0d45be781817dc2c8d2eb4"
               },
               {
                 "kind": "test",
                 "path": "tests/test_boardbook_minutes.py",
-                "sha256": "1c380bdf73e9e138af1f04c35a8b730fd3b1d5b796890c25e79deb1337a8e94b"
+                "sha256": "f1879bd318229a182a4c9416205c50663050579bfdb0701947ad5bd49ba48f9f"
               }
             ],
             "scope": "Supplied native BoardBook Minutes hierarchy/source action text and declared PDF locator; no new provider or write contract."
@@ -10982,7 +10982,7 @@
           "findings": "One current public GET maps42typed native index entries/37exact local hits.20new/180affected tests passed. Follow-up exact-response-expression validation:3pre-fix failures and5new cases per provider;47combined native-search checks passed.",
           "limits": "Search entry IDs are not canonical meeting/item/document IDs; no inferred parent/date/body, fulltext/catalog completeness, server paging or write.",
           "fixture_path": "docs/capabilities/evidence/boardbook-public-search/results.html",
-          "fixture_sha256": "5ad0c802dbbf6921c33a1a258102a29a29d0f34078e0de77fad72141f2a141d3",
+          "fixture_sha256": "10a025c84ec3b357faf8dc01934e07ff76cb0258c25a5961dd7a2e390477a30c",
           "receipt_path": "docs/verification/boardbook-native-search-2026-11-15.json",
           "receipt_sha256": "15f968736d8335a8fb6fda2f8ace6b67642249c5ade755de7a1a61c2ccaf62fb",
           "synthetic_execution": {
@@ -11012,7 +11012,7 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/boardbook-public-search/source.json",
-                "sha256": "4d76b9148e7bd9abfe687b81722098bd63ebed346d8e998d6168fcf27f1d1d4f"
+                "sha256": "46b9dcbcdb18b8b2e43cb2d3a43bab89ea017ac19bfad4df4214a3291feaabd5"
               },
               {
                 "kind": "vendor_contract",
@@ -14033,7 +14033,7 @@
           "proof_level": "vendor_product_workflow_not_machine_contract",
           "observation_date": "2026-11-15",
           "fixture_path": "docs/capabilities/evidence/simbli-current-meetings/meetings.pdf",
-          "fixture_sha256": "5ad207498de7f21d2846589aa75732c5cefdfaa3ff81ce5ba9a40fe2f0b7c0c9",
+          "fixture_sha256": "7e0065e4f91f69069713afd61add618a91654d9f7a7430dedb0306b38523957e",
           "findings": "Working current vendor-declared two-page PDF describes agenda recommendations into minutes and staff packet/search/vote workflows.",
           "limits": "Does not specify external file layout, request endpoint/fields/authentication or readback; no API absence/outside-only claim. Page web-reader success and separate direct403 are distinguished in source.json."
         },
@@ -14104,7 +14104,7 @@
               {
                 "kind": "implementation",
                 "path": "src/civic_data_connectors/providers/simbli_write.py",
-                "sha256": "280feedb5579af2a9de9f7aea45a2b8dbbad2f043e4fbc5d0a444d8269ec06ad"
+                "sha256": "3aac95288e8f817183896520b1a35f84502344575ba5a1ea8ac0edbc808e4110"
               }
             ]
           }
@@ -15675,7 +15675,7 @@
               {
                 "kind": "test",
                 "path": "tests/test_iqm2_player.py",
-                "sha256": "e336284c9a4f63e1e2b0453c2976e20c533c1f25de064ec0674eaf8d3e38b0c2"
+                "sha256": "1a107e2344031720ade8deb686f833c0a4afd5cdcfbfeb70d69aa10bee586dc1"
               }
             ],
             "scope": "Literal supplied player data and ZIP preservation only; no recording/caption transfer, playback, complete catalog or staff API."
@@ -15722,7 +15722,7 @@
               {
                 "kind": "test",
                 "path": "tests/test_iqm2_file.py",
-                "sha256": "3af3f151db3a780896f0ab5c48c49da4a9a780b6c0a6e4be367e79a37a62bb57"
+                "sha256": "7ea714b06cb9fd479e23f1349ff23b1de91c1829eed4839c0e98e7103877b1ba"
               }
             ],
             "scope": "One exact supplied file detail, immutable scoped meeting membership, text/files/relationships/hashes, reopen/ZIP and synthetic separate attachment transfer; no catalog, staff write or live file byte claim."
@@ -15771,7 +15771,7 @@
               {
                 "kind": "test",
                 "path": "tests/test_iqm2_captions.py",
-                "sha256": "a7020b6b53418c29c7fd6ed2744f0540f4a1eac948cac36265a285a36ce8d847"
+                "sha256": "42d378e86ccaebea0124e6a967cee27ef4acf06b7e7694d33057f80b657febc3"
               }
             ],
             "scope": "Two bounded exact no-redirect GETs, explicit cross-origin grant, native meeting binding, source WebVTT text/bytes/hash provenance, SQLite/search/ZIP; no live caption file, media, cue interpretation or content-language claim."
@@ -16663,12 +16663,12 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/swagit-public-player/source.json",
-                "sha256": "7046a97eeccda01cb781e2ca2ff41b216b197de04105f9c52f4cd205b505b609"
+                "sha256": "0e2e3ed7c7fc24de5a28bf3e13de88fab628e47abdfd344a12e6dbd962e4079e"
               },
               {
                 "kind": "test",
                 "path": "tests/test_swagit_player.py",
-                "sha256": "2a17be7530332d72fb2ae2b0d8ee5935cfc32f3e60e845d508c835bb224a3f2b"
+                "sha256": "016286eec045707be3fd24f1dcea8d6b2107c415ae8376d749a3c716e748664f"
               }
             ],
             "scope": "Swagit supplied rendered transcript and exact declared WebVTT; original31families/34formats retained."
@@ -18009,7 +18009,7 @@
               {
                 "kind": "test",
                 "path": "tests/test_peak_rss.py",
-                "sha256": "32139c0190febd7e2a9397242e319c40c7943752577464387401662dc706dc94"
+                "sha256": "a917a7b0d5fa91dc20b9787aa736a43932b020174a39880251d8e60bf368f8aa"
               }
             ],
             "scope": "Selected Agenda publication fields, empty Minutes, identity/context/XXE and exact response guards, local capture-hash continuation, date qualification, SQLite/search/reopen/ZIP."
@@ -19507,9 +19507,9 @@
               {
                 "kind": "test",
                 "path": "tests/test_agendaquick_detail.py",
-                "sha256": "70ee0d360aedc97e4765909b6fa60c4cbaab80a4f8d3f5db8e1d2e4287d97355",
+                "sha256": "52d83b722394c24c843b2a1cc7686f94dece589e6f0a1f4e82e6142fa69f9247",
                 "hash_policy": "test_source_crlf_to_lf",
-                "canonical_lf_sha256": "810621722753bff022c3714c53f563c710fa4d87e9765a8ba1ac36b400b1cfdc"
+                "canonical_lf_sha256": "d582b893ebb2446748885e3019437663fff9afe843e6bc5da11f0cd79725d498"
               }
             ]
           }
@@ -20187,12 +20187,12 @@
               {
                 "kind": "fixture",
                 "path": "tests/fixtures/townhall-transcripts/hollis-74003.html",
-                "sha256": "06bd5275933a68e2b41d629b820623da7fc09633773467d9e2016b494bf67bcb"
+                "sha256": "7512a8514ee177b8eff45568dee246d6efb28f681f04b1f5cda5569fe6e316b7"
               },
               {
                 "kind": "fixture",
                 "path": "tests/fixtures/townhall-transcripts/location31-77576.html",
-                "sha256": "b741f017d062d43d866dd64892bc4266d192f5baf9b1450a967882ed379ece9e"
+                "sha256": "59b2838bf5fc8ee7caa20a1dd5878b72637df535b5b7b8837e0d48167e5ae65a"
               },
               {
                 "kind": "test",
@@ -20216,7 +20216,7 @@
           "findings": "Current baseline-matched POST returns39archived native meetings.17new/183affected cases passed. Follow-up exact-response-expression validation:3pre-fix failures and5new cases per provider;47combined native-search checks passed.",
           "limits": "One rendered result capture, not full catalog/server paging/fulltext; body/nonmeeting filters unavailable.",
           "fixture_path": "docs/capabilities/evidence/townhall-public-search/results.html",
-          "fixture_sha256": "5cce84be92d82e0cd1189c1064acef57624b8758a361243dfa1767988a320b2c",
+          "fixture_sha256": "ba7a2235f3d6e95ca8f74ef0f446b68e56bf426cd9e5def2960b0e9903672492",
           "receipt_path": "docs/verification/townhall-native-search-2026-11-15.json",
           "receipt_sha256": "01c6ac06c7268b6dd9d1c0d343295ebfb4a7056066de294d356cc9cb603f40c0",
           "synthetic_execution": {
@@ -20246,12 +20246,12 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/townhall-public-search/source.json",
-                "sha256": "b0e61fd816099bf6287afd90de1917d6e7609f34a1981b630459120aff34ff2c"
+                "sha256": "e400d7b5b5f862dcef8499cd13501e20bdf8954dd909a3110b77a85dae1f899b"
               },
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/townhall-public-search/form.html",
-                "sha256": "57af7fe18c5502e951c743849a8b0a2643acbb78319490ff64e9f6f039c22841"
+                "sha256": "68df6839730331bc26ba9a7e13e416d7bd055187fafb698f67fd2b5777bfc31e"
               },
               {
                 "kind": "test",
@@ -20966,9 +20966,9 @@
               {
                 "kind": "test",
                 "path": "tests/test_telvue_playlist_write.py",
-                "sha256": "d4c76698c649658891458df614db8a10e6e04c5ee5a2851a6d66b9b5c1150a49",
+                "sha256": "454f8d42c7704fd49998a8862ec09a70ad54fc8b606b6c1ae6bdb76e85c7c282",
                 "hash_policy": "test_source_crlf_to_lf",
-                "canonical_lf_sha256": "d4c76698c649658891458df614db8a10e6e04c5ee5a2851a6d66b9b5c1150a49"
+                "canonical_lf_sha256": "454f8d42c7704fd49998a8862ec09a70ad54fc8b606b6c1ae6bdb76e85c7c282"
               }
             ]
           }
@@ -21008,7 +21008,7 @@
               {
                 "kind": "test",
                 "path": "tests/test_telvue_chapter_export.py",
-                "sha256": "3d5ad71b0f4a9a2f2b8c73fda0fc7601c67fb6fa57d147e9a50da03621c79bb6"
+                "sha256": "cdb050278f11232ff2d0e1822070f3629f8c014ef6c70f87dbb01ec733b7238e"
               }
             ]
           },
@@ -21163,12 +21163,12 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/telvue-public-search/source.json",
-                "sha256": "19a7d939c91e9727a0c459b20f52bc44dceb2e9184296a8262de9bee669926cc"
+                "sha256": "d82e31ec681b3207a21ce0bd9a0dc29354f9cc13c89b1af188dcdce483195c2c"
               },
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/telvue-public-search/player-client.js",
-                "sha256": "bbf822110dbc53e6d1671f5ad1b6df739cca6663a464d5b0817b663a5e78b55f"
+                "sha256": "f26f7d0a265634c931c787280108dc250d246028fe2d6bd9b9f45f602e04f867"
               },
               {
                 "kind": "test",
@@ -21193,7 +21193,7 @@
           "access_scope": "public_archived_vendor_documentation_read_only",
           "proof_level": "official_documentation_or_ui_contract_not_live_acceptance",
           "fixture_path": "docs/capabilities/evidence/telvue-legacy-upload/telvue-official-upload-20140721.html",
-          "fixture_sha256": "ad460e2facf7c7ae762d599d5edbdfc35bbddb1804e3510d896d1d4c506c8e8a"
+          "fixture_sha256": "985ef11f49d7cca20e76864f3db2c121f3cf50551d5dc10381d3407e7072859b"
         },
         {
           "id": "telvue-upload-medium-identity-2026-11-16",
@@ -23055,7 +23055,7 @@
               {
                 "kind": "test",
                 "path": "tests/test_onbase_model_documents.py",
-                "sha256": "494c9ef57843711bf41079eb3a8fad5339adc475029936d635c8b3b42b41ec99"
+                "sha256": "6cb7c7f421a35e002ff35830215ff7d881ddc33a8b02074cbf854271e1694a1d"
               },
               {
                 "kind": "vendor_contract",
@@ -23112,7 +23112,7 @@
           "receipt_path": "docs/verification/onbase-native-search-2026-11-14.json",
           "receipt_sha256": "9fa18a2723e43deabc953df34a962c966d9c583aefcdd56a6cf453fe14702e6c",
           "fixture_path": "tests/fixtures/onbase-search/fitchburg-council-2026.html",
-          "fixture_sha256": "37e29cadf9b6e75b8afcf8f8167ff5d5c3d1cb61ea7514bbf3d669a36c329391",
+          "fixture_sha256": "7a9076f4bb9770b30230b1d6f62ef347c58ed432cd983fd43968c29ddaa65f3a",
           "limits": "Only This Year candidates on known Fitchburg deployment; cap and full-text/paging/history limits explicit.",
           "synthetic_execution": {
             "provider": "onbase",
@@ -23137,12 +23137,12 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/onbase-public-search/source.json",
-                "sha256": "b5080deb36164fd5fd55bc4279b7e6e2f8e69f2cc69b207d1ec4e1356694d6df"
+                "sha256": "d206eb1cb406a334410f0541c6d0df92e4a7fc622a999a903f4bf336b26cc40d"
               },
               {
                 "kind": "fixture",
                 "path": "tests/fixtures/onbase-search/fitchburg-council-2026.html",
-                "sha256": "37e29cadf9b6e75b8afcf8f8167ff5d5c3d1cb61ea7514bbf3d669a36c329391"
+                "sha256": "7a9076f4bb9770b30230b1d6f62ef347c58ed432cd983fd43968c29ddaa65f3a"
               },
               {
                 "kind": "test",
@@ -23162,7 +23162,7 @@
           "proof_level": "bounded_public_http_capture_not_engine_acceptance",
           "observation_date": "2026-11-15",
           "fixture_path": "docs/capabilities/evidence/onbase-minutes/wrapper-3831.html",
-          "fixture_sha256": "24a223c3abdcd78b90ca5e3ea65934a449ddf22de50d386a73212e432f453113",
+          "fixture_sha256": "d2b1d3a19efe3e066c08c017ede93bb38d7ced9324b2f345420b24bb8b50fa6b",
           "findings": "Same-origin supplied Minutes wrapper20012619bytes; declared accessible Minutes2002251bytes with meeting heading and empty outline. Exact accessible bytes/hash and parent-listing membership in source.json.",
           "limits": "Does not establish nonempty Minutes/motion/vote DOM, actual absence of meeting actions, PDF content or an outside-only dependency; erroneous2595cross-context probe excluded."
         },
@@ -26058,7 +26058,7 @@
           "access_scope": "public_research_only",
           "proof_level": "official_documentation_or_ui_contract_not_live_acceptance",
           "fixture_path": "docs/capabilities/evidence/towpath-meetings-manual/using-the-meetings-module.pdf",
-          "fixture_sha256": "9f680134d3ec76ce5af1eae2fb904146e4e96a9ae24b5e9811539773855b1332",
+          "fixture_sha256": "7e0065e4f91f69069713afd61add618a91654d9f7a7430dedb0306b38523957e",
           "receipt_path": "docs/capabilities/evidence/towpath-meetings-manual/source.json",
           "receipt_sha256": "07692e99416e30a7d292f563afabe10e97c981bde693e21566f07a6e23d15fd6"
         },
@@ -29646,7 +29646,7 @@
               {
                 "kind": "source",
                 "path": "src/civic_data_connectors/providers/boardable_write.py",
-                "sha256": "01153116c30677e94f909d809b2dccf4430c89cbce5fc2fffd07b4d83940651a"
+                "sha256": "9b555e93de01cfe1c749396b952184caf0d659ab9f6901136fa2c07ac3284518"
               },
               {
                 "kind": "test",
@@ -29718,7 +29718,7 @@
               {
                 "kind": "source",
                 "path": "src/civic_data_connectors/providers/boardable_write.py",
-                "sha256": "99adfeb0147d3733b972d3b847f280197efa7fcfbff934e101f6f27bf2d2ef63"
+                "sha256": "9b555e93de01cfe1c749396b952184caf0d659ab9f6901136fa2c07ac3284518"
               },
               {
                 "kind": "test",
@@ -29884,7 +29884,7 @@
               {
                 "kind": "source",
                 "path": "src/civic_data_connectors/providers/boardable_write.py",
-                "sha256": "38ac1417e0c57bc975fc19a8eaab40276d3cf0c7d47d60a1e0c25e53b993dd8a"
+                "sha256": "9b555e93de01cfe1c749396b952184caf0d659ab9f6901136fa2c07ac3284518"
               },
               {
                 "kind": "test",
@@ -29962,7 +29962,7 @@
               {
                 "kind": "source",
                 "path": "src/civic_data_connectors/providers/boardable_write.py",
-                "sha256": "b6f08b5bbbf398c498fcd25b17c480c1bbe6ddd06d9ad2edabd0c58f8c222380"
+                "sha256": "9b555e93de01cfe1c749396b952184caf0d659ab9f6901136fa2c07ac3284518"
               },
               {
                 "kind": "test",
@@ -31320,7 +31320,7 @@
               {
                 "kind": "source",
                 "path": "src/civic_data_connectors/providers/gworks_calendar.py",
-                "sha256": "f01d9dbd3677d41bc1644885f5a5d3c746271f5b5f6cdc4ba312d31fb22e10f2"
+                "sha256": "1f15a087fcbc4d3d3ac475bb61a59a109ef14941d3aa2f748dc924edb3c32097"
               },
               {
                 "kind": "test",

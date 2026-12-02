@@ -3,7 +3,7 @@
   "kind": "observed_public_response",
   "lead": {
     "path": "tests/fixtures/baseline/boardbook.response",
-    "sha256": "11f47982510d4bca619bf769802fa3276a28a7d49756604fb4563b8f684693cb",
+    "sha256": "8d205d2528ceb6d8d8e72b3419ce4a889fc7f08dd1c72a35d596813c38b6ebbb",
     "scope": "Original saved organization3307 listing supplies exact Minutes755664 link; no guessed path or new tenant survey."
   },
   "request": {

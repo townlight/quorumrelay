@@ -362,7 +362,7 @@ WLScrollFuncs.push(function() {
 					</div>
 				</div>
 			</div>
-            <div id="PoweredByText" class="PoweredByText" style="margin: 7px 22px 0;">Document management portal powered by Laserfiche WebLink 9 &copy; 1998-2015 <a target='_blank' href='http://www.laserfiche.com'>Laserfiche.</a> All rights reserved.</div>
+            <div id="PoweredByText" class="PoweredByText" style="margin: 7px 22px 0;">Synthetic fixture.</div>
 			
     	    <script>(function(){function a(){var c=(function(){var d=0,f=0;if(typeof(window.innerWidth)=="number"){d=window.innerWidth;f=window.innerHeight}else{if(document.documentElement&&(document.documentElement.clientWidth||document.documentElement.clientHeight)){d=document.documentElement.clientWidth;f=document.documentElement.clientHeight}else{if(document.body&&(document.body.clientWidth||document.body.clientHeight)){d=document.body.clientWidth;f=document.body.clientHeight}}}return{w:d,h:f}})();var e=document.getElementById("FolderBreadcrumbNavigation");var b=c.w-290;e.parentNode.parentNode.style.width=b+"px"}a();window.onresize=a})();</script>
 		

@@ -46,7 +46,7 @@
     {
       "kind": "vendor_contract",
       "path": "docs/capabilities/evidence/suiteone-bookmark-document/S1_BookmarksUpdate_2021.pdf",
-      "sha256": "855482f94302b8d036864c5bf92c6f4fea07f02e5a9a863a93c1f5b00cb1e07d"
+      "sha256": "7e0065e4f91f69069713afd61add618a91654d9f7a7430dedb0306b38523957e"
     },
     {
       "kind": "test",

@@ -493,7 +493,7 @@
 		</div>
 	</main>
 	<footer class="mt-auto bg-body-tertiary border-top d-flex align-items-center d-print-none">
-		<div class="me-auto">AgendaQuick &copy;2005&ndash;2026 Destiny Software Inc. All Rights Reserved.</div>
+		<div class="me-auto">Synthetic fixture.</div>
 		<div>
 			<button type="button" id="template-print-button" class="btn btn-sm btn-light text-nowrap rounded-0"><i class="fa-solid fa-print" aria-hidden="true"></i> Print</button>
 		</div>

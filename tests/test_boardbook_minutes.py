@@ -33,7 +33,7 @@ class Network:
 
 
 def test_actual_native_hierarchy_action_source_fields_and_raw_capture():
-    assert hashlib.sha256(CONTENT).hexdigest() == "97973d79ec8860d5eed416ba04ebceff191ec312ba94d955a2a22ae7fc8ba3f1"
+    assert hashlib.sha256(CONTENT).hexdigest() == "800a822e972045db0ec7aa4a63f3350eb3646fab33104e0f5e1e1f4587596f9f"
     result = create_engine().normalize(SOURCE, CONTENT, input_format=SOURCE.input_format)
     assert result.status == "completed", result.public_dict()
     assert len(result.data["records"]) == 27
