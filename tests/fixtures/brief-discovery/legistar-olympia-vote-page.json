@@ -1,0 +1,56 @@
+[
+  {
+    "VoteId": 701,
+    "VoteEventItemId": 42,
+    "VotePersonId": 901,
+    "VotePersonName": "Alder Madeup",
+    "VoteValueId": 1,
+    "VoteValueName": "Aye",
+    "VoteSort": 1,
+    "VoteResult": "Carried",
+    "VoteRowVersion": "AAAAAA==",
+    "VoteLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  },
+  {
+    "VoteId": 702,
+    "VoteEventItemId": 42,
+    "VotePersonId": 902,
+    "VotePersonName": "Clerk Sample",
+    "VoteValueId": 1,
+    "VoteValueName": "Aye",
+    "VoteSort": 2,
+    "VoteResult": "Carried",
+    "VoteRowVersion": "AAAAAA==",
+    "VoteLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  },
+  {
+    "VoteId": 703,
+    "VoteEventItemId": 42,
+    "VotePersonId": 903,
+    "VotePersonName": "Mayor Placeholder",
+    "VoteValueId": 2,
+    "VoteValueName": "Present",
+    "VoteSort": 3,
+    "VoteResult": "Carried",
+    "VoteRowVersion": "AAAAAA==",
+    "VoteLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  }
+]

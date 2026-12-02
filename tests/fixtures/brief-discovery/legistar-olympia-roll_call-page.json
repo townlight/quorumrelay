@@ -1,0 +1,56 @@
+[
+  {
+    "RollCallId": 701,
+    "RollCallEventItemId": 42,
+    "RollCallPersonId": 901,
+    "RollCallPersonName": "Trustee Sample",
+    "RollCallValueId": 2,
+    "RollCallValueName": "Present",
+    "RollCallSort": 1,
+    "RollCallResult": "Carried",
+    "RollCallRowVersion": "AAAAAA==",
+    "RollCallLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  },
+  {
+    "RollCallId": 702,
+    "RollCallEventItemId": 42,
+    "RollCallPersonId": 902,
+    "RollCallPersonName": "Trustee Madeup",
+    "RollCallValueId": 1,
+    "RollCallValueName": "Aye",
+    "RollCallSort": 2,
+    "RollCallResult": "Carried",
+    "RollCallRowVersion": "AAAAAA==",
+    "RollCallLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  },
+  {
+    "RollCallId": 703,
+    "RollCallEventItemId": 42,
+    "RollCallPersonId": 903,
+    "RollCallPersonName": "Chair Placeholder",
+    "RollCallValueId": 1,
+    "RollCallValueName": "Aye",
+    "RollCallSort": 3,
+    "RollCallResult": "Carried",
+    "RollCallRowVersion": "AAAAAA==",
+    "RollCallLastModifiedUtc": "2025-05-01T00:00:00Z",
+    "unknown": {
+      "preserve": [
+        null,
+        false
+      ]
+    }
+  }
+]

@@ -89,8 +89,8 @@ def test_related_failure_scope_bounds_and_untrusted_ids():
 
 
 @pytest.mark.parametrize("kind,prefix,digest", [
-    ("vote", "Vote", "45499f4d858159245edbc9d5b1d273d0ff5ca8c3687250faff4ba8c11d64a13b"),
-    ("roll_call", "RollCall", "acc86baf85f172624442007c7cb55a04b0275f7ad7faafb2d48e98c0f8432b84"),
+    ("vote", "Vote", "20418f4388598bb783696d1210ae127aa05e3163e5016438313d7af9abff0018"),
+    ("roll_call", "RollCall", "184d3a950f82546e10cdf2058891ffdf633b8b7303cbd356b49964885dcca84d"),
 ])
 def test_independent_public_related_capture_preserves_supplied_rows(kind, prefix, digest):
     raw = (Path(__file__).parent / "fixtures" / "brief-discovery" /

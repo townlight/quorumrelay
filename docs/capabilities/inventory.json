@@ -22837,7 +22837,7 @@
               {
                 "kind": "vendor_contract",
                 "path": "docs/capabilities/evidence/onbase-dip/source.json",
-                "sha256": "d721a839f2dcfb4750bdef8ed1021e3365e691adab60b4fa457b835cba2d5e9c"
+                "sha256": "0b2ead09b40ecf7d2d039cb1f2dac2582e316559b985da6ec3f5dc4971025672"
               },
               {
                 "kind": "test",
