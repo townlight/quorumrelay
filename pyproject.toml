@@ -7,7 +7,7 @@ name = "quorumrelay"
 version = "0.1.0.dev15"
 description = "Independent, bounded civic meeting data connectors"
 requires-python = ">=3.11"
-license = { text = "AGPL-3.0-only" }
+license = "Apache-2.0"
 dependencies = ["pdfplumber>=0.11,<0.12", "tzdata>=2025.2"]
 
 [project.optional-dependencies]

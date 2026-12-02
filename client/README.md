@@ -28,4 +28,4 @@ Pass `{signal}` to execute/submit/upload/download/info for cancellation.
 
 ## License
 
-Current Townlight-owned source is licensed under AGPL-3.0-only; see [LICENSE](../LICENSE). Dependencies retain their own licenses. This declaration does not replace or alter historical published artifacts.
+Townlight-owned source code in this repository is licensed under the Apache License, Version 2.0; documents are licensed under CC BY 4.0. See [LICENSE](../LICENSE). Dependencies retain their own licenses. This declaration does not replace or alter historical published artifacts.
