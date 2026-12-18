@@ -13,12 +13,41 @@ Install the pinned standalone wheel with `[service]` using the [release quicksta
 quorumrelay serve --config C:\app\connector-service.json --database C:\app\connector-state.sqlite
 ~~~
 
+On Linux or macOS use POSIX paths:
+
+~~~sh
+quorumrelay serve --config /app/connector-service.json --database /app/connector-state.sqlite
+~~~
+
 `python -m quorumrelay` is equivalent to the console entry point.
 
 Keep the service in its own supervised process; Ctrl+C shuts it down locally.
 Restart it using the same database, config, and exact version. Check
 authenticated `GET /v1/info` after startup and compare `version`/`schema_version`
 with the consumer's pinned deployment requirements before ingesting.
+
+### Run as a Linux service
+
+On a Linux host with the `[service]` extra installed in a dedicated environment,
+a minimal systemd unit (run as an unprivileged user that owns the config and
+state directory) is:
+
+~~~ini
+[Unit]
+Description=QuorumRelay connector service
+After=network.target
+
+[Service]
+User=quorumrelay
+ExecStart=/opt/quorumrelay/.venv/bin/quorumrelay serve --config /etc/quorumrelay/connector-service.json --database /var/lib/quorumrelay/connector-state.sqlite
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+~~~
+
+The service still binds loopback by default and requires the same authenticated
+policy, file permissions, and reverse proxy as any other deployment.
 
 `examples/service.mock.json` contains clearly synthetic, non-deployable tokens
 for two newsrooms. Replace them with separately generated high-entropy tokens
@@ -56,6 +85,14 @@ quorumrelay discover --request C:\captures\request.json --content C:\captures\ca
 quorumrelay search --jsonl --request C:\captures\queries.jsonl --database C:\app\connector-state.sqlite
 ```
 
+On Linux or macOS use POSIX paths:
+
+```sh
+'{}' | quorumrelay providers
+quorumrelay discover --request /captures/request.json --content /captures/calendar.json
+quorumrelay search --jsonl --request /captures/queries.jsonl --database /app/connector-state.sqlite
+```
+
 Requests come from stdin unless `--request` selects a saved file. `--jsonl`
 means one complete request/result per nonblank line, not an array silently
 split into records. `--content` selects saved parser bytes explicitly.
@@ -64,7 +101,7 @@ The CLI does not expose server-side paths over HTTP.
 
 For large provider submissions, declare a file part's `part`, `filename` and
 `content_type` in the selected change, then use
-`--write-file CHANGE_KEY PART C:\captures\document.pdf` with `plan_write`.
+`--write-file CHANGE_KEY PART C:\captures\document.pdf` (or `/captures/document.pdf` on Linux or macOS) with `plan_write`.
 The CLI stages that explicit local file within `--file-root`, binds its hash and
 length into the scoped plan, and enforces transfer limits. It does not base64
 encode the file into request JSON or commit the plan. This requires configured
@@ -92,7 +129,7 @@ For a neutral interchange file, call `import_preview` or `import_bundle` with
 ceiling while each metadata document/JSONL line retains its parser ceiling.
 The handle is resolved in the authenticated caller's storage scope and its bytes
 are verified before import. CLI equivalents use `--content C:\captures\bundle.zip`
-with `{"format":"zip"}` as the JSON request. Parser-only source captures retain
+(or `--content /captures/bundle.zip` on Linux or macOS) with `{"format":"zip"}` as the JSON request. Parser-only source captures retain
 their original limit. A `plan_write` caller may stage attachment inputs without
 receiving fetch, download or commit permission.
 

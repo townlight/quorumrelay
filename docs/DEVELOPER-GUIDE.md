@@ -20,7 +20,7 @@ product boundary. A fifth application uses the same interfaces and contracts.
 
 ## 2. Install the published package
 
-Start with the [pinned wheel and offline quickstart](QUICKSTART.md). The core SDK requires Python 3.11+. Install the same wheel with `[service]` for HTTP and MCP. The optional `[browser]` extra and Playwright are used for the [guarded WebLink session](WEBLINK-SESSION.md).
+Start with the [pinned wheel and offline quickstart](QUICKSTART.md). The core SDK requires Python 3.11+. Install the same wheel with `[service]` for HTTP and MCP. The optional `[browser]` extra and Playwright are used for the [guarded WebLink session](WEBLINK-SESSION.md). On Linux, install Google Chrome and its OS dependencies for that extra with `python -m playwright install --with-deps chrome`.
 
 Install the published TypeScript tarball in your application and configure the service URL and token separately. The client declares Node 20.3+ and the repository CI uses Node 24. Release artifacts are distributed on GitHub.
 
