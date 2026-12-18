@@ -44,7 +44,7 @@ def load(path):
 
 
 def _within_root(relative_path):
-    path = (ROOT / relative_path).resolve()
+    path = (ROOT / relative_path.replace("\\", "/")).resolve()
     return path if ROOT.resolve() in path.parents else None
 
 
@@ -135,7 +135,8 @@ def _live_read_receipt_errors(provider, operation, entry, evidence_by_id):
 def _validate_capture_file(provider, evidence, receipt_fixture, receipt_sha256, errors):
     fixture = evidence.get("fixture_path")
     expected_hash = evidence.get("fixture_sha256")
-    if not fixture or (receipt_fixture and fixture != Path(receipt_fixture).as_posix()):
+    if not fixture or (receipt_fixture
+                       and fixture != Path(receipt_fixture.replace("\\", "/")).as_posix()):
         errors.append(f"{provider}: receipt does not identify the pinned original capture fixture")
         return
     path = _within_root(fixture)
@@ -187,10 +188,11 @@ def _synthetic_errors(provider, operation, entry, evidence_by_id):
             if not isinstance(binding, dict) or not isinstance(binding.get("path"), str):
                 valid = False
                 break
-            path = _within_root(binding["path"])
+            relative = binding["path"].replace("\\", "/")
+            path = _within_root(relative)
             if (path is None or not path.is_file()
                     or (binding.get("kind") == "test"
-                        and (not binding["path"].startswith("tests/") or path.suffix != ".py"))
+                        and (not relative.startswith("tests/") or path.suffix != ".py"))
                     or not _binding_hash_matches(path, binding)):
                 valid = False
                 break

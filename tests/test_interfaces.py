@@ -22,6 +22,7 @@ from civic_data_connectors.transports.openapi import document
 from civic_data_connectors.transports.runtime import Principal, ServiceConfig, build_engine
 
 ROOT = Path(__file__).resolve().parents[1]
+NPM = "npm.cmd" if os.name == "nt" else "npm"
 TOKEN_A = "synthetic-test-client-a-no-deployment"
 TOKEN_B = "synthetic-test-client-b-no-deployment"
 CAPTURE = json.dumps([{
@@ -193,10 +194,10 @@ def test_node_independent_tarball_client_real_loopback_sequence(tmp_path):
     """No JS fetch mock: Node crosses an actual socket to a separately started service."""
     if not (ROOT / "client" / "dist" / "index.js").is_file():
         pytest.fail("Build client with npm run build before interface acceptance.")
-    package = subprocess.run(["npm.cmd", "pack", "--pack-destination", str(tmp_path)],
+    package = subprocess.run([NPM, "pack", "--pack-destination", str(tmp_path)],
                              cwd=ROOT / "client", capture_output=True, text=True, check=True)
     tarball = tmp_path / package.stdout.strip().splitlines()[-1]
-    subprocess.run(["npm.cmd", "install", "--ignore-scripts", "--no-audit", "--no-fund", str(tarball)],
+    subprocess.run([NPM, "install", "--ignore-scripts", "--no-audit", "--no-fund", str(tarball)],
                    cwd=tmp_path, capture_output=True, text=True, check=True)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

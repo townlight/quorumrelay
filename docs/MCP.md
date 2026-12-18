@@ -43,6 +43,12 @@ Keep one worker or use sticky routing for legacy sessions.
 quorumrelay mcp --database C:\app\connector.sqlite --config C:\app\trusted-principal.json
 ```
 
+On Linux or macOS use POSIX paths:
+
+```sh
+quorumrelay mcp --database /app/connector.sqlite --config /app/trusted-principal.json
+```
+
 The host launches and terminates the process. Stdout is MCP only.
 Process-owner configuration supplies trusted `principal`, `client_id`, consumer
 `tenant`, allowed operations/source namespaces, and private upstream credentials.

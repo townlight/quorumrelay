@@ -178,3 +178,25 @@ tests/test_wistia_swap_assets.py -text
 docs/WISTIA-SWAP.md -text
 docs/verification/wistia-swap-assets-2026-11-17.xml -text
 docs/verification/wistia-swap-regression-2026-11-17.xml -text
+
+# These executed bindings pin CRLF bytes; keep CRLF checkout bytes on every platform.
+docs/capabilities/provider-api-contracts.json text eol=crlf
+src/civic_data_connectors/providers/civicclerk_detail.py text eol=crlf
+src/civic_data_connectors/providers/gworks_calendar.py text eol=crlf
+src/civic_data_connectors/providers/onbase.py text eol=crlf
+src/civic_data_connectors/providers/onbase_documents.py text eol=crlf
+src/civic_data_connectors/providers/retrieval.py text eol=crlf
+tests/test_boardbook_native_search.py text eol=crlf
+tests/test_champ_archive.py text eol=crlf
+tests/test_escribe_document_since.py text eol=crlf
+tests/test_escribe_history_write.py text eol=crlf
+tests/test_iqm2_captions.py text eol=crlf
+tests/test_iqm2_file.py text eol=crlf
+tests/test_iqm2_player.py text eol=crlf
+tests/test_legistar_text_export.py text eol=crlf
+tests/test_novus_minutes.py text eol=crlf
+tests/test_onbase_model_documents.py text eol=crlf
+tests/test_peak_native_search.py text eol=crlf
+tests/test_peak_rss.py text eol=crlf
+tests/test_telvue_native_search.py text eol=crlf
+tests/test_townhall_native_search.py text eol=crlf
