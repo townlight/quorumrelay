@@ -1,5 +1,7 @@
 # QuorumRelay
 
+QuorumRelay is a preview connector engine that helps developers retrieve public records from systems towns already use, with the source attached. [A Fork Commons project](https://forkcommons.org/core.html#components).
+
 Python **0.1.0.dev15**, TypeScript **0.1.0-dev.15**, schema **2.0.0**. [Release packages and checksums](https://github.com/townlight/quorumrelay/releases/tag/v0.1.0.dev15).
 
 Civic records, with their source. QuorumRelay is a standalone civic-data connector engine for applications, scripts and agents. A project of [Townlight](https://github.com/townlight).
