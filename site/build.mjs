@@ -13,6 +13,7 @@ await rm(out,{recursive:true,force:true}); await mkdir(path.join(out,'assets'),{
 for(const f of ['site.css','site.js']) await copyFile(path.join(site,'src',f),path.join(out,'assets',f));
 await build({entryPoints:[path.join(site,'src','mermaid-entry.js')],bundle:true,format:'esm',platform:'browser',target:['es2020'],outfile:path.join(out,'assets','mermaid.js'),minify:true,logLevel:'silent'});
 await copyFile(path.join(site,'src','index.html'),path.join(out,'index.html'));
+await copyFile(path.join(site,'src','llms.txt'),path.join(out,'llms.txt'));
 if(existsSync(path.join(repo,'docs','api'))) await cp(path.join(repo,'docs','api'),path.join(out,'api'),{recursive:true});
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const slugify=s=>s.toLowerCase().replace(/<[^>]*>/g,'').replace(/&[^;]+;/g,'').replace(/[^\p{L}\p{N}\s-]/gu,'').trim().replace(/\s+/g,'-');

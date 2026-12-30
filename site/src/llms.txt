@@ -1,0 +1,24 @@
+# QuorumRelay
+
+> Preview software that helps developers get public records from systems towns already use, with the source attached. A Fork Commons project.
+
+QuorumRelay is a connector engine for applications, scripts and agents. It finds and retrieves records, saves them in one common shape, searches them and exports them. It works from Python, the command line, HTTP, MCP and a TypeScript client.
+
+## Get it
+
+- Price: free
+- License: the released 0.1.0.dev15 preview is AGPL-3.0-only. Newer code is Apache-2.0 and newer documents are CC BY 4.0.
+- Current preview: Python 0.1.0.dev15, TypeScript 0.1.0-dev.15
+- Python 3.11 or newer
+- [Release packages and checksums](https://github.com/townlight/quorumrelay/releases/tag/v0.1.0.dev15)
+
+## Limits
+
+This is a preview. Coverage differs by provider and by operation. Read [provider coverage](https://github.com/townlight/quorumrelay/blob/main/docs/PROVIDER-COVERAGE.md) before you depend on one.
+
+## Pages
+
+- [Overview](https://townlight.org/quorumrelay/)
+- [User manual](https://townlight.org/quorumrelay/docs/user-manual/)
+- [Developer guide](https://townlight.org/quorumrelay/docs/developer-guide/)
+- [Source code](https://github.com/townlight/quorumrelay)
