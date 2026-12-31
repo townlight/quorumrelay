@@ -13,7 +13,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -120,6 +120,27 @@ class _PersistedState:
     policy: AgentAccessPolicy = field(default_factory=AgentAccessPolicy)
     tokens: list[_StoredToken] = field(default_factory=list)
     audit: list[AgentAuditEntry] = field(default_factory=list)
+
+
+def _closed_state() -> _PersistedState:
+    return _PersistedState(
+        policy=AgentAccessPolicy(
+            public_agents_enabled=False,
+            ai_training_allowed=False,
+            delegated_agents_enabled=False,
+            rate_limit_per_minute=DEFAULT_RATE_LIMIT_PER_MINUTE,
+        ),
+        tokens=[],
+        audit=[],
+    )
+
+
+def _ensure_utf8_text(value: str, label: str) -> str:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"{label} must be valid UTF-8 text.") from exc
+    return value
 
 
 def _now_ms() -> int:
@@ -265,7 +286,7 @@ def _state_from_dict(raw: Any) -> _PersistedState:
         tokens.append(
             _StoredToken(
                 id=str(item["id"]),
-                name=str(item["name"]),
+                name=_ensure_utf8_text(str(item["name"]), "Agent token name"),
                 scopes=list(scopes_raw),
                 secret_sha256=str(item["secret_sha256"]),
                 created_at_unix_ms=int(item["created_at_unix_ms"]),
@@ -275,7 +296,7 @@ def _state_from_dict(raw: Any) -> _PersistedState:
                 revoked_at_unix_ms=int(item["revoked_at_unix_ms"])
                 if item.get("revoked_at_unix_ms") is not None
                 else None,
-                created_by=str(item.get("created_by", "")),
+                created_by=_ensure_utf8_text(str(item.get("created_by", "")), "Agent token created_by"),
             )
         )
 
@@ -327,10 +348,13 @@ class AgentAccessStore:
         *,
         valid_scopes: Sequence[str] = ("read", "schedule_read"),
         default_policy: AgentAccessPolicy | None = None,
+        force_public_agents_disabled: bool = False,
     ) -> None:
         self._path = Path(state_path)
         self._lock_path = self._path.with_name(f"{self._path.name}.lock")
         self._valid_scopes = frozenset(valid_scopes)
+        self._force_public_agents_disabled = force_public_agents_disabled
+        self._storage_unavailable = False
         self._lock = threading.Lock()
         self._rate_windows: dict[str, deque[int]] = {}
         self._rate_limit_audit_last: dict[str, int] = {}
@@ -340,8 +364,38 @@ class AgentAccessStore:
         self._last_ping_unix_ms: int | None = None
         self._audit_persist_failures = 0
         self._last_raw_sha256: str | None = None
-        with _interprocess_lock(self._lock_path):
-            self._state = self._load_initial(default_policy or AgentAccessPolicy())
+        try:
+            with _interprocess_lock(self._lock_path):
+                self._state = self._apply_forced_off(
+                    self._load_initial(default_policy or AgentAccessPolicy())
+                )
+        except (OSError, TimeoutError) as exc:
+            LOGGER.warning(
+                "Unable to initialize agent access sidecar lock %s (%s); failing closed in memory.",
+                self._lock_path,
+                exc,
+            )
+            self._storage_unavailable = True
+            self._state = _closed_state()
+
+    def _apply_forced_off(self, state: _PersistedState) -> _PersistedState:
+        if not self._force_public_agents_disabled or not state.policy.public_agents_enabled:
+            return state
+        return _PersistedState(
+            policy=AgentAccessPolicy(
+                public_agents_enabled=False,
+                ai_training_allowed=state.policy.ai_training_allowed,
+                delegated_agents_enabled=state.policy.delegated_agents_enabled,
+                rate_limit_per_minute=state.policy.rate_limit_per_minute,
+            ),
+            tokens=list(state.tokens),
+            audit=list(state.audit),
+        )
+
+    def _lock_guard(self):
+        if self._storage_unavailable:
+            return nullcontext()
+        return _interprocess_lock(self._lock_path)
 
     @staticmethod
     def _mono_ms() -> int:
@@ -385,16 +439,7 @@ class AgentAccessStore:
             exc,
             self._path,
         )
-        closed = _PersistedState(
-            policy=AgentAccessPolicy(
-                public_agents_enabled=False,
-                ai_training_allowed=False,
-                delegated_agents_enabled=False,
-                rate_limit_per_minute=DEFAULT_RATE_LIMIT_PER_MINUTE,
-            ),
-            tokens=[],
-            audit=[],
-        )
+        closed = _closed_state()
         closed_dict = _state_to_dict(closed)
         closed_text = json.dumps(closed_dict, indent=2, sort_keys=True)
         try:
@@ -414,6 +459,8 @@ class AgentAccessStore:
 
         Never treats transient OSError/PermissionError or missing files as corruption.
         """
+        if self._storage_unavailable:
+            return
         try:
             raw_bytes = self._read_bytes_with_retry()
         except FileNotFoundError:
@@ -432,7 +479,7 @@ class AgentAccessStore:
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError, KeyError, TypeError) as exc:
             self._state = self._quarantine_and_close_locked(exc, corrupt_digest=digest)
             return
-        self._state = state
+        self._state = self._apply_forced_off(state)
         self._last_raw_sha256 = digest
 
     def _load_initial(self, default_policy: AgentAccessPolicy) -> _PersistedState:
@@ -440,7 +487,7 @@ class AgentAccessStore:
             raw_bytes = self._read_bytes_with_retry()
         except FileNotFoundError:
             self._last_raw_sha256 = None
-            return _PersistedState(policy=default_policy.clamped())
+            return self._apply_forced_off(_PersistedState(policy=default_policy.clamped()))
         except OSError as exc:
             LOGGER.warning(
                 "Unable to read agent access sidecar %s on boot (%s); failing closed in memory without modifying file.",
@@ -448,25 +495,20 @@ class AgentAccessStore:
                 exc,
             )
             self._last_raw_sha256 = None
-            return _PersistedState(
-                policy=AgentAccessPolicy(
-                    public_agents_enabled=False,
-                    ai_training_allowed=False,
-                    delegated_agents_enabled=False,
-                    rate_limit_per_minute=DEFAULT_RATE_LIMIT_PER_MINUTE,
-                )
-            )
+            return _closed_state()
         try:
             parsed = json.loads(raw_bytes.decode("utf-8"))
             state = _state_from_dict(parsed)
             self._last_raw_sha256 = hashlib.sha256(raw_bytes).hexdigest()
-            return state
+            return self._apply_forced_off(state)
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError, KeyError, TypeError) as exc:
             return self._quarantine_and_close_locked(
                 exc, corrupt_digest=hashlib.sha256(raw_bytes).hexdigest()
             )
 
     def _persist_locked(self, nxt_state: _PersistedState, action: str) -> None:
+        if self._storage_unavailable:
+            raise AgentStoreError("Agent access storage is unavailable.", kind="storage")
         raw_text = json.dumps(_state_to_dict(nxt_state), indent=2, sort_keys=True)
         try:
             _atomic_write_json(self._path, _state_to_dict(nxt_state))
@@ -476,7 +518,7 @@ class AgentAccessStore:
         self._last_raw_sha256 = _sha256_hex(raw_text)
 
     def policy(self) -> AgentAccessPolicy:
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             self._sync_from_disk_locked()
             return self._state.policy
 
@@ -488,13 +530,21 @@ class AgentAccessStore:
         delegated_agents_enabled: bool | None = None,
         rate_limit_per_minute: int | None = None,
     ) -> AgentAccessPolicy:
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             self._sync_from_disk_locked(fail_on_io=True)
             cur = self._state.policy
             limit = cur.rate_limit_per_minute if rate_limit_per_minute is None else rate_limit_per_minute
             if isinstance(limit, bool) or not isinstance(limit, int) or not (1 <= limit <= MAX_RATE_LIMIT_PER_MINUTE):
                 raise AgentStoreError(
                     f"rate_limit_per_minute must be between 1 and {MAX_RATE_LIMIT_PER_MINUTE}.",
+                    kind="validation",
+                )
+            if (
+                self._force_public_agents_disabled
+                and public_agents_enabled is True
+            ):
+                raise AgentStoreError(
+                    "public_agents_enabled is forced off by an environment setting.",
                     kind="validation",
                 )
             nxt_policy = AgentAccessPolicy(
@@ -512,7 +562,7 @@ class AgentAccessStore:
             return nxt_policy
 
     def list_tokens(self) -> list[AgentTokenSummary]:
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             self._sync_from_disk_locked()
             return [t.summary() for t in self._state.tokens]
 
@@ -529,6 +579,11 @@ class AgentAccessStore:
         clean_name = name.strip()
         if not clean_name or len(clean_name) > 80:
             raise AgentStoreError("Token name must be 1..=80 characters.", kind="validation")
+        try:
+            clean_name.encode("utf-8")
+            created_by.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise AgentStoreError("Token name and creator must be valid UTF-8 text.", kind="validation") from exc
         if not scopes:
             norm_scopes = ["read"] if "read" in self._valid_scopes else sorted(self._valid_scopes)[:1]
         else:
@@ -571,7 +626,7 @@ class AgentAccessStore:
             revoked_at_unix_ms=None,
             created_by=created_by,
         )
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             self._sync_from_disk_locked(fail_on_io=True)
             active_count = sum(
                 1
@@ -587,7 +642,7 @@ class AgentAccessStore:
 
     def revoke_token(self, token_id: str, *, now_ms: int | None = None) -> AgentTokenSummary | None:
         ts = _now_ms() if now_ms is None else now_ms
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             self._sync_from_disk_locked(fail_on_io=True)
             idx = next((i for i, t in enumerate(self._state.tokens) if t.id == token_id), None)
             if idx is None:
@@ -636,7 +691,7 @@ class AgentAccessStore:
         """Verify Authorization: Bearer tl_agent_... without locking out valid tokens."""
         ts = _now_ms() if now_ms is None else now_ms
         mono_ts = self._mono_ms() if now_ms is None else now_ms
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             self._sync_from_disk_locked()
             if not self._state.policy.delegated_agents_enabled:
                 return BearerAuthFailure(
@@ -690,7 +745,7 @@ class AgentAccessStore:
         """Return Retry-After seconds if rate-limited, else None."""
         mono_ts = self._mono_ms() if now_ms is None else now_ms
         cutoff = mono_ts - WINDOW_MS
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             self._sync_from_disk_locked()
             limit = self._state.policy.rate_limit_per_minute
             stale = [k for k, dq in self._rate_windows.items() if not dq or dq[-1] <= cutoff]
@@ -753,7 +808,7 @@ class AgentAccessStore:
             outcome=_truncate(outcome, 64),
             status_code=status_code,
         )
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             try:
                 self._sync_from_disk_locked(fail_on_io=True)
                 audit = [*self._state.audit, entry][-MAX_AUDIT_ENTRIES:]
@@ -804,7 +859,7 @@ class AgentAccessStore:
         return True
 
     def audit_snapshot(self) -> dict[str, Any]:
-        with self._lock, _interprocess_lock(self._lock_path):
+        with self._lock, self._lock_guard():
             self._sync_from_disk_locked()
             return {
                 "entries": [asdict(e) for e in reversed(self._state.audit)],

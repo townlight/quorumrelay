@@ -3,7 +3,7 @@
 QuorumRelay follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md).
 
 - **Package version:** `0.1.0.dev15` (schema `2.0.0`, API `v1`).
-- **Release status:** the published `v0.1.0.dev15` artifacts predate the Agent-Ready rollout (`agent_readiness_level: 0`). The Level 3 agent surface described here is on unreleased `main` (`unreleased_main_level: 3`) and ships in the next tagged release.
+- **Release status:** the published `v0.1.0.dev15` artifacts predate the Agent-Ready rollout (`agent_readiness_level: 0`). The Level 3 agent surface described here is on unreleased `main` (`unreleased_main_level: 3`) and ships in the next tagged release. The manifest describes the tagged `v0.1.0.dev15` package; the discovery and agent endpoints listed here are on unreleased `main` (dev15 has no `/health` or Agent-Ready routes).
 - **Manifest:** [`install-manifest.json`](../install-manifest.json).
 - **Static discovery copy:** [`docs/llms.txt`](llms.txt) (identical to the live `/llms.txt`).
 
@@ -26,7 +26,7 @@ The existing full OpenAPI document at `GET /openapi.json` remains a service-toke
 
 ## Operator controls
 
-Operator endpoints require a trusted service bearer token whose configured principal has `"admin": true` (in local-only mode with no configured tokens, the local principal is an admin). Delegated agent tokens (`tl_agent_...`) are always rejected with `403 human_only_gate`. The operator screen is API-only on unreleased `main`; a dedicated Agent Access UI or CLI is pending.
+Operator endpoints require a trusted service bearer token whose configured principal has `"admin": true` (in local-only mode with no configured service tokens, non-agent local requests use the local principal; agent tokens `tl_agent_...` are still authenticated and gated). Delegated agent tokens (`tl_agent_...`) are always rejected with `403 human_only_gate`. The operator screen is API-only on unreleased `main`; a dedicated Agent Access UI or CLI is pending.
 
 | Route | Method | Purpose |
 |---|---|---|
@@ -35,11 +35,11 @@ Operator endpoints require a trusted service bearer token whose configured princ
 | `/api/v1/agent/tokens/{token_id}` | `DELETE` | Revoke a token. |
 | `/api/v1/agent/audit` | `GET` | Audit entries, rejected-call summary, ping count, and audit persistence failures. |
 
-Agent tokens use the format `tl_agent_<id>.<secret>`. Allowed scopes are `read` and `draft`:
+Agent tokens use the format `tl_agent_<id>.<secret>`. The only supported scope is `read` (token creation with any other scope, including `draft`, returns `422`):
 
-- `read` grants all read operations (`providers`, `capabilities`, `identify`, `validate_source`, `discover`, `fetch`, `normalize`, `search`, `import_preview`, `import_bundle`, `export`, `receipt`, `status`, `cancel`).
-- `draft` additionally grants `plan_write` (including the `write:plan` authorization grant).
-- `commit_write` is never granted to an agent token; it is a human-only gate.
+- `read` grants all read operations except `import_bundle` (which persists imported data and is not granted to agent tokens): `providers`, `capabilities`, `identify`, `validate_source`, `discover`, `fetch`, `normalize`, `search`, `import_preview`, `export`, `receipt`, `status`, `cancel`.
+- `plan_write` and `commit_write` are never granted to agent tokens; `commit_write` is a human-only gate.
+- Token names must be 1..=80 valid UTF-8 characters.
 
 Delegated agent access is off by default (`delegated_agents_default: false`). Until the operator enables `delegated_agents_enabled`, agent-token requests return `403 delegated_agents_disabled`.
 
@@ -54,17 +54,17 @@ Tools: `quorumrelay_health` (requires `read` scope) plus one tool per engine ope
 - Per-token rate limiting returns HTTP `429` with `Retry-After` and `{"error": {"code": "agent_rate_limited"}}`; the rate-limited audit entry is written at most once per token per minute.
 - Every other MCP request is audited with token id, name, method, path/tool label, outcome, and status code.
 
-When `config.mcp` is enabled, the official SDK Streamable HTTP endpoint at `/mcp` also accepts agent tokens through `ConfiguredTokenVerifier` and enforces the same scopes, rate limit, human-only gate, and audit trail. The stdio MCP server keeps its local-principal behavior.
+When `config.mcp` is enabled, the official SDK Streamable HTTP endpoint at `/mcp` is wrapped by the same agent guard: agent tokens are authenticated, rate-limited, and audited on every request (including `initialize`, `tools/list`, `resources/list`, and invalid-token attempts, which increment the rejected-call summary); `tools/call` and artifact resource reads enforce the same scopes, human-only gate, and audit trail. A `tl_agent_` token in any Authorization header form (including non-Bearer schemes or mixed headers) is rejected rather than falling back to a local or service principal. The stdio MCP server keeps its local-principal behavior.
 
 ## Agent tokens on the HTTP API
 
 When an agent bearer token is presented to the existing service routes, it is accepted with the token's scopes:
 
 - `GET /v1/info` returns the operations allowed for the token.
-- `POST /v1/operations/{operation}` and `POST /v1/jobs/{operation}` run allowed operations; `commit_write` returns `403 human_only_gate`.
+- `POST /v1/operations/{operation}` and `POST /v1/jobs/{operation}` run allowed operations; `commit_write` returns `403 human_only_gate` and `import_bundle` returns `403 permission_denied`.
 - `POST /v1/files` and `GET /v1/files/{handle}` follow the token's read/export operations.
 
-Each agent-authenticated HTTP call is audited. Invalid, revoked, or expired tokens increment the rejected-call summary; repeated invalid attempts are throttled (`429 agent_auth_rate_limited` with `Retry-After`).
+Each agent-authenticated HTTP call is audited, including calls that time out or are cancelled (`deadline_exceeded` / `cancelled`). Per-token rate limiting returns `429 agent_rate_limited` with `Retry-After`. Invalid, revoked, or expired tokens increment the rejected-call summary; repeated invalid attempts are throttled (`429 agent_auth_rate_limited` with `Retry-After`).
 
 ## Human-only gates
 
@@ -76,7 +76,7 @@ Each agent-authenticated HTTP call is audited. Invalid, revoked, or expired toke
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `QUORUMRELAY_PUBLIC_AGENTS_ENABLED` | `true` | Public-agents OFF switch default for a new sidecar. |
+| `QUORUMRELAY_PUBLIC_AGENTS_ENABLED` | `true` | Public-agents OFF switch default for a new sidecar. When set to false, it also forces public agent access off even when a persisted sidecar policy says on. |
 | `QUORUMRELAY_AI_TRAINING_ALLOWED` | `false` | AI-training policy flag. |
 | `QUORUMRELAY_DELEGATED_AGENTS_ENABLED` | `false` | Delegated agent token policy default. |
 | `QUORUMRELAY_AGENT_RATE_LIMIT_PER_MINUTE` | `60` | Per-client public and per-token agent rate limit (clamped 1..600). |
@@ -84,7 +84,7 @@ Each agent-authenticated HTTP call is audited. Invalid, revoked, or expired toke
 | `TOWNLIGHT_PROFILE_ROOT` | unset | Uses `<root>/agent-access/quorumrelay.json` when the explicit path is unset. |
 | `QUORUMRELAY_TESTING` | unset | When truthy and no path override is set, uses a per-process temporary sidecar path. |
 
-Default sidecar path outside testing: `%LOCALAPPDATA%\QuorumRelay\agent-access\quorumrelay.json` on Windows, `~/.local/state/quorumrelay/agent-access/quorumrelay.json` elsewhere.
+Default sidecar path outside testing: `%LOCALAPPDATA%\QuorumRelay\agent-access\quorumrelay.json` on Windows, `~/.local/state/quorumrelay/agent-access/quorumrelay.json` elsewhere. If the sidecar is corrupt, unreadable, or its directory cannot be created, the store fails closed in memory (public and delegated agent access off, no tokens) and logs a warning.
 
 Service tokens and their principals are configured in the existing `ServiceConfig` JSON (`tokens` map). Add `"admin": true` to a trusted service principal to allow operator controls, for example:
 

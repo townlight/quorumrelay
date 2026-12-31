@@ -15,9 +15,9 @@
       "install_kind": "source",
       "download_url": "https://github.com/townlight/quorumrelay/releases/download/v0.1.0.dev15/quorumrelay-0.1.0.dev15-py3-none-any.whl",
       "checksums_url": "https://github.com/townlight/quorumrelay/releases/download/v0.1.0.dev15/SHA256SUMS",
-      "signature_note": "Published v0.1.0.dev15 artifacts shipped before the Agent-Ready rollout under AGPL-3.0-only; current main source is Apache-2.0 for code and CC BY 4.0 for documents. No Agent-Ready tagged release exists yet; unreleased main targets Level 3.",
-      "silent_install": "python -m pip install ./quorumrelay-0.1.0.dev15-py3-none-any.whl",
-      "headless_bootstrap": "python -m pip install ./quorumrelay-0.1.0.dev15-py3-none-any.whl"
+      "signature_note": "Published v0.1.0.dev15 artifacts shipped before the Agent-Ready rollout under AGPL-3.0-only; current main source is Apache-2.0 for code and CC BY 4.0 for documents. No Agent-Ready tagged release exists yet; unreleased main targets Level 3, and the discovery and agent endpoints listed here are on unreleased main (dev15 has no /health or Agent-Ready routes).",
+      "silent_install": "python -m pip install \"./quorumrelay-0.1.0.dev15-py3-none-any.whl[service]\"",
+      "headless_bootstrap": "python -m pip install \"./quorumrelay-0.1.0.dev15-py3-none-any.whl[service]\""
     }
   ],
   "health_endpoints": [
@@ -47,6 +47,6 @@
     "commit_write (POST /v1/operations/commit_write, POST /v1/jobs/commit_write, MCP tool commit_write, and /mcp): delegated agent tokens are blocked; a human operator service token is required",
     "Agent Access policy, token, and audit administration (/api/v1/agent/policy, /api/v1/agent/tokens, /api/v1/agent/audit): requires a trusted service token whose configured principal has admin: true (or the local principal in local-only mode); agent tokens are blocked",
     "Provider credentials, tenant scopes, and write grants remain trusted operator configuration and are never accepted from agent requests",
-    "Existing full OpenAPI (/openapi.json) remains a service-token surface; on /v1/* and /mcp agent tokens are limited to read/draft scopes and blocked from commit_write and operator controls"
+    "Existing full OpenAPI (/openapi.json) remains a service-token surface; on /v1/* and /mcp agent tokens are limited to read-only scope (excluding import_bundle) and blocked from commit_write and operator controls"
   ]
 }

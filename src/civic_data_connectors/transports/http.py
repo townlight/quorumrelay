@@ -81,8 +81,16 @@ class RequestLimit:
         try:
             # A streaming download has its own lifetime, not an input deadline.
             if scope["method"] in {"POST", "PUT", "PATCH"}:
-                with anyio.fail_after(self.config.request_timeout):
+                deadline_scope = anyio.CancelScope(
+                    deadline=anyio.current_time() + self.config.request_timeout
+                )
+                scope.setdefault("state", {})["civic_request_deadline_scope"] = deadline_scope
+                with deadline_scope:
                     await self.app(scope, bounded_receive, observed_send)
+                if deadline_scope.cancel_called and not started:
+                    await response(
+                        failure("deadline_exceeded", "Request exceeded the service deadline."), 503
+                    )(scope, receive, send)
             else:
                 await self.app(scope, bounded_receive, observed_send)
         except ValueError as error:
@@ -196,6 +204,7 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
             return finish(request, failure("permission_denied", "Operation is not permitted by caller policy."), 403)
         if request.headers.get("content-type", "").split(";")[0] != "application/json":
             return finish(request, failure("content_type", "Use application/json."), 415)
+        context = None
         try:
             payload = await request.json()
             if not isinstance(payload, dict):
@@ -253,6 +262,30 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
             if str(error) == "transport_byte_limit":
                 raise
             return finish(request, failure("invalid_request", str(error)), 400)
+        except BaseException:
+            if context is not None:
+                context.cancellation.set()
+            deadline_scope = request.scope.get("state", {}).get("civic_request_deadline_scope")
+            deadline_exceeded = bool(
+                deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
+            )
+            if deadline_exceeded:
+                return finish(
+                    request,
+                    failure("deadline_exceeded", "Request exceeded the service deadline."),
+                    503,
+                )
+            token = getattr(request.state, "agent_token", None)
+            if token is not None:
+                store.record_audit(
+                    token_id=token.token_id,
+                    token_name=token.token_name,
+                    method=request.method,
+                    path_or_tool=request.url.path,
+                    outcome="cancelled",
+                    status_code=499,
+                )
+            raise
 
     async def upload(request: Request):
         principal, denied = authenticate(request)
@@ -371,7 +404,7 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
         from .mcp import create_server, http_app
         mcp_server = create_server(engine, config=config, token_verifier=mcp_token_verifier,
                                    principal_resolver=mcp_principal_resolver, agent_store=store)
-        routes.append(Mount("/", app=http_app(mcp_server, config)))
+        routes.append(Mount("/", app=http_app(mcp_server, config, agent_store=store)))
 
     @asynccontextmanager
     async def lifespan(app):

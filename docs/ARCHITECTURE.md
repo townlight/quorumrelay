@@ -201,7 +201,7 @@ Read the [engine contract](ENGINE-CONTRACT.md) for types, bounds and extension p
 
 ## 6. Agent-Ready surface
 
-QuorumRelay implements the ForkCommons Agent-Ready Standard v1.0 on unreleased `main` (Level 3). The published `0.1.0.dev15` preview predates these files. Discovery routes are unauthenticated and governed by the operator's public-agent policy and a shared per-client rate limit; operator controls require a trusted service token whose principal has `admin: true`; delegated agent tokens (`tl_agent_...`) are separate, scoped (`read`, `draft`), default off, and blocked from `commit_write` and operator endpoints. The agent MCP JSON-RPC endpoint at `/api/v1/agent/mcp` and agent tokens on `/v1/*` and the official-SDK `/mcp` endpoint all resolve to a least-privilege engine principal, and every agent call is recorded in the bounded audit trail.
+QuorumRelay implements the ForkCommons Agent-Ready Standard v1.0 on unreleased `main` (Level 3). The published `0.1.0.dev15` preview predates these files. Discovery routes are unauthenticated and governed by the operator's public-agent policy and a shared per-client rate limit; operator controls require a trusted service token whose principal has `admin: true` (in local-only mode with no configured service tokens, non-agent local requests use the local principal; agent tokens are still authenticated and gated); delegated agent tokens (`tl_agent_...`) are separate, read-only (all read operations except `import_bundle`), default off, and blocked from `commit_write` and operator endpoints. The agent MCP JSON-RPC endpoint at `/api/v1/agent/mcp`, agent tokens on `/v1/*`, and the official-SDK `/mcp` endpoint all resolve to a least-privilege engine principal; `/mcp` applies the same agent authentication, per-token rate limit, rejected-call counts, and audit trail to every request (including `initialize`, `tools/list`, and `resources/list`), and every agent call is recorded in the bounded audit trail, including timeouts and cancellations.
 
 ~~~mermaid
 flowchart LR
@@ -225,10 +225,10 @@ flowchart LR
   end
 
   subgraph Agent["Delegated agent tokens (default off)"]
-    Token["tl_agent_<id>.<secret> read or draft scope"]
+    Token["tl_agent_<id>.<secret> read-only scope"]
     AgentMCP["/api/v1/agent/mcp JSON-RPC"]
     V1["/v1/* agent bearer"]
-    SdkMCP["/mcp official SDK verifier"]
+    SdkMCP["/mcp official SDK verifier + agent guard"]
     Gate["Human-only gate: commit_write and operator routes"]
   end
 
@@ -242,8 +242,10 @@ flowchart LR
   Token --> SdkMCP --> Engine
   AgentMCP --> Gate
   V1 --> Gate
+  SdkMCP --> Gate
   AgentMCP --> Store
   V1 --> Store
+  SdkMCP --> Store
 ~~~
 
 See [docs/AGENT-API.md](AGENT-API.md) for endpoints, environment variables, the sidecar path, and examples.

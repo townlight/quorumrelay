@@ -29,6 +29,7 @@ from .openapi import (
 )
 from .policy import (
     SlidingWindowRateLimiter,
+    env_public_agents_forced_off,
     load_policy_from_env,
     render_llms_txt,
     render_robots_txt,
@@ -84,14 +85,17 @@ _LLMS_STATUS_SECTION = (
     "token whose configured principal has `\"admin\": true` in the service `tokens` map "
     "(or a local principal configured with `\"admin\": true`).\n"
     "- Delegated agent tokens (`tl_agent_...`) are blocked from the operator endpoints and "
-    "from `commit_write`; a `read` scope allows read operations and a `draft` scope also "
-    "allows `plan_write`.\n"
+    "from `commit_write`; the only supported scope is `read` (all read operations except "
+    "`import_bundle`, which persists imported data).\n"
     "- Turning public agent access off returns 403 `public_agents_disabled` on `/llms.txt`, "
     "`/api/v1/public/openapi.json`, `/api/v1/public/info`, and `/api/v1/public/providers`; "
-    "`/health` and `/robots.txt` remain available.\n"
+    "`/health` and `/robots.txt` remain available. Setting `QUORUMRELAY_PUBLIC_AGENTS_ENABLED=false` "
+    "forces public agent access off even when a persisted sidecar policy says on.\n"
     "- Public rate limiting uses one shared per-client bucket across discovery (`/llms.txt`, "
     "`/api/v1/public/openapi.json`) and the public routes (`/api/v1/public/info`, "
     "`/api/v1/public/providers`).\n"
+    "- The official SDK `/mcp` endpoint applies the same agent token authentication, per-token "
+    "rate limit, audit trail, and human-only gates as `/api/v1/agent/mcp`.\n"
 )
 _HUMAN_ONLY_NOTES = (
     "Operator policy, token administration, and audit endpoints require an admin service token and are blocked for agent Bearer tokens.",
@@ -129,21 +133,19 @@ def assert_human_only_route(request: Request) -> None:
 
 def agent_principal(verified: VerifiedAgentPrincipal):
     """Map a verified agent token's scopes to a least-privilege engine Principal."""
-    from ..runtime import READ_OPERATIONS, Principal
+    from ..runtime import AGENT_READ_OPERATIONS, Principal
 
-    operations = set(READ_OPERATIONS)
-    authorization: frozenset[str] = frozenset()
-    if "draft" in verified.scopes:
-        operations.add("plan_write")
-        authorization = frozenset({"write:plan"})
-    # commit_write is never granted to delegated agent tokens (human-only gate).
+    operations = set(AGENT_READ_OPERATIONS) if "read" in verified.scopes else set()
+    # plan_write, commit_write, and import_bundle are never granted to delegated agent tokens.
+    operations.discard("plan_write")
     operations.discard("commit_write")
+    operations.discard("import_bundle")
     return Principal(
         principal=f"agent:{verified.token_id}",
         client_id="agent",
         tenant=None,
         operations=frozenset(operations),
-        authorization=authorization,
+        authorization=frozenset(),
     )
 
 
@@ -220,11 +222,14 @@ class AgentPublicPolicyMiddleware:
             return await self.app(scope, receive, send)
         raw_path = scope.get("path") or ""
         root_path = scope.get("root_path") or ""
+        root_norm = root_path.replace("\\", "/")
         app_path = strip_root_prefix(raw_path, root_path)
-        canonical_raw = (
-            root_path.replace("\\", "/").rstrip("/") + app_path if root_path else app_path
-        )
-        if app_path in _SELF_HANDLED_PATHS and raw_path in (app_path, canonical_raw):
+        canonical_raw = root_norm.rstrip("/") + app_path if root_path else app_path
+        if app_path.rstrip("/") in _SELF_HANDLED_PATHS and raw_path in (
+            app_path,
+            canonical_raw,
+            root_norm + app_path,
+        ):
             return await self.app(scope, receive, send)
         if matches_public_path(
             raw_path,
@@ -880,11 +885,29 @@ def build_agent_ready(
                     ).public_dict()
 
             try:
-                result_payload = await anyio.to_thread.run_sync(_run)
+                result_payload = await anyio.to_thread.run_sync(_run, abandon_on_cancel=True)
+            except TimeoutError:
+                context.cancellation.set()
+                with anyio.CancelScope(shield=True):
+                    await _audit(f"mcp:tool:{tool_name}", "deadline_exceeded", 503)
+                raise
             except Exception:  # noqa: BLE001 — tool callbacks must not leak internals
                 result_payload = failure(
                     "internal_error", "The operation failed; inspect protected service diagnostics."
                 ).public_dict()
+            except BaseException:
+                context.cancellation.set()
+                deadline_scope = request.scope.get("state", {}).get("civic_request_deadline_scope")
+                deadline_exceeded = bool(
+                    deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
+                )
+                with anyio.CancelScope(shield=True):
+                    await _audit(
+                        f"mcp:tool:{tool_name}",
+                        "deadline_exceeded" if deadline_exceeded else "cancelled",
+                        503 if deadline_exceeded else 499,
+                    )
+                raise
             await _audit(f"mcp:tool:{tool_name}", str(result_payload.get("status", "failed")), 200)
             return JSONResponse(
                 status_code=200,
@@ -930,6 +953,7 @@ def create_agent_store() -> AgentAccessStore:
     """Create the persistent AgentAccessStore with QuorumRelay scopes and env policy."""
     return AgentAccessStore(
         resolve_agent_access_path(),
-        valid_scopes=("read", "draft"),
+        valid_scopes=("read",),
         default_policy=load_policy_from_env(ENV_PREFIX),
+        force_public_agents_disabled=env_public_agents_forced_off(ENV_PREFIX),
     )

@@ -65,6 +65,19 @@ def env_flag(name: str, *, default: bool) -> bool:
     return False
 
 
+def env_public_agents_forced_off(prefix: str = "QUORUMRELAY") -> bool:
+    """Return True when the environment explicitly disables public agent access.
+
+    An explicit falsy value (or an unrecognized value, which fails closed) wins
+    over a persisted sidecar policy that says public agent access is on.
+    """
+    p = prefix.rstrip("_")
+    raw = os.getenv(f"{p}_PUBLIC_AGENTS_ENABLED")
+    if raw is None or not raw.strip():
+        return False
+    return raw.strip().lower() not in _TRUTHY
+
+
 def load_policy_from_env(prefix: str = "QUORUMRELAY") -> AgentAccessPolicy:
     """Load default AgentAccessPolicy from prefixed environment variables."""
     p = prefix.rstrip("_")

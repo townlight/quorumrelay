@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from pathlib import Path
 
 from starlette.testclient import TestClient
 
 from civic_data_connectors import __version__
+from civic_data_connectors.models import OperationResult
 from civic_data_connectors.transports.agent_ready import (
     TOKEN_PREFIX,
     AgentAccessPolicy,
@@ -23,8 +25,8 @@ from civic_data_connectors.transports.agent_ready import (
 from civic_data_connectors.transports.http import create_app
 from civic_data_connectors.transports.mcp import ConfiguredTokenVerifier
 from civic_data_connectors.transports.runtime import (
+    AGENT_READ_OPERATIONS,
     OPERATIONS,
-    READ_OPERATIONS,
     Principal,
     ServiceConfig,
     build_engine,
@@ -58,6 +60,28 @@ def _mcp(client: TestClient, bearer: str, payload: dict, *, extra_headers: dict 
     if extra_headers:
         headers.update(extra_headers)
     return client.post("/api/v1/agent/mcp", headers=headers, json=payload)
+
+
+def _sdk_mcp(client: TestClient, bearer: str | None, payload: dict, *, extra_headers: dict | None = None):
+    headers = dict(MCP_HEADERS)
+    if bearer is not None:
+        headers["Authorization"] = "Bearer " + bearer
+    if extra_headers:
+        headers.update(extra_headers)
+    return client.post("/mcp", headers=headers, json=payload)
+
+
+def _sdk_initialize_body(rpc_id: int = 1) -> dict:
+    return {
+        "jsonrpc": "2.0",
+        "id": rpc_id,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1.0"},
+        },
+    }
 
 
 def _create_token(client: TestClient, name: str = "reader", scopes: list[str] | None = None) -> dict:
@@ -107,6 +131,10 @@ def test_manifest_and_docs_match_implementation() -> None:
     assert platform["download_url"].endswith(f"/v{__version__}/quorumrelay-{__version__}-py3-none-any.whl")
     assert platform["checksums_url"].endswith(f"/v{__version__}/SHA256SUMS")
     assert "AGPL-3.0-only" in platform["signature_note"]
+    assert "dev15 has no /health or Agent-Ready routes" in platform["signature_note"]
+    assert "[service]" in platform["silent_install"]
+    assert "[service]" in platform["headless_bootstrap"]
+    assert "read-only scope (excluding import_bundle)" in manifest["human_only_gates"][-1]
 
     agent_api = (ROOT / "docs/AGENT-API.md").read_text(encoding="utf-8")
     for marker in (
@@ -120,6 +148,9 @@ def test_manifest_and_docs_match_implementation() -> None:
         "human_only_gate",
         "commit_write",
         "install-manifest.json",
+        "only supported scope is `read`",
+        "import_bundle",
+        "deadline_exceeded",
     ):
         assert marker in agent_api, marker
 
@@ -277,6 +308,8 @@ def test_trailing_newline_and_root_path_enforce_public_policy_and_rate_limit(tmp
             response = client.get(path)
             assert response.status_code == 403, path
             assert response.json()["error"]["code"] == "public_agents_disabled"
+        for path in ("/health/", "/robots.txt/"):
+            assert client.get(path).status_code == 200, path
 
         mounted = TestClient(app, base_url="http://127.0.0.1", root_path="/core")
         for path in (
@@ -289,6 +322,7 @@ def test_trailing_newline_and_root_path_enforce_public_policy_and_rate_limit(tmp
             assert response.status_code == 403, path
             assert response.json()["error"]["code"] == "public_agents_disabled"
         assert mounted.get("/core/health").status_code == 200
+        assert mounted.get("/core/health/").status_code == 200
 
         prefixed = TestClient(app, base_url="http://127.0.0.1", client=("198.51.100.51", 50000), root_path="/core/")
         for path in (
@@ -299,6 +333,19 @@ def test_trailing_newline_and_root_path_enforce_public_policy_and_rate_limit(tmp
             response = prefixed.get(path)
             assert response.status_code == 403, path
             assert response.json()["error"]["code"] == "public_agents_disabled"
+        for path in ("/core//health", "/core//health/", "/core//robots.txt/"):
+            assert prefixed.get(path).status_code == 200, path
+
+        odd_root = TestClient(
+            app, base_url="http://127.0.0.1", client=("198.51.100.56", 50000), root_path="core"
+        )
+        assert odd_root.get("/health").status_code == 200
+        assert odd_root.get("/health/").status_code == 200
+        double_root = TestClient(
+            app, base_url="http://127.0.0.1", client=("198.51.100.57", 50000), root_path="/core//"
+        )
+        assert double_root.get("/health").status_code == 200
+        assert double_root.get("/health/").status_code == 200
 
         assert client.put(
             "/api/v1/agent/policy",
@@ -365,34 +412,49 @@ def test_health_and_robots_stay_exempt_when_proxy_strips_root_path_prefix(tmp_pa
 
 
 def test_agent_principal_scopes_never_grant_commit_write() -> None:
-    read_principal = agent_principal(VerifiedAgentPrincipal(token_id="t1", token_name="r", scopes=frozenset({"read"})))
-    assert read_principal.operations == READ_OPERATIONS
+    read_principal = agent_principal(
+        VerifiedAgentPrincipal(token_id="t1", token_name="r", scopes=frozenset({"read"}))
+    )
+    assert read_principal.operations == AGENT_READ_OPERATIONS
+    assert "import_bundle" not in read_principal.operations
     assert "commit_write" not in read_principal.operations
     assert "plan_write" not in read_principal.operations
-    draft_principal = agent_principal(
+    assert read_principal.authorization == frozenset()
+    assert read_principal.admin is False
+    legacy_draft_principal = agent_principal(
         VerifiedAgentPrincipal(token_id="t2", token_name="d", scopes=frozenset({"read", "draft"}))
     )
-    assert draft_principal.operations == READ_OPERATIONS | {"plan_write"}
-    assert draft_principal.authorization == frozenset({"write:plan"})
-    assert read_principal.authorization == frozenset()
-    assert "commit_write" not in draft_principal.operations
-    assert draft_principal.admin is False
+    assert legacy_draft_principal.operations == AGENT_READ_OPERATIONS
+    assert legacy_draft_principal.authorization == frozenset()
+    assert "commit_write" not in legacy_draft_principal.operations
+    assert legacy_draft_principal.admin is False
+    no_scope_principal = agent_principal(
+        VerifiedAgentPrincipal(token_id="t3", token_name="n", scopes=frozenset())
+    )
+    assert no_scope_principal.operations == frozenset()
 
 
 def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> None:
     app, config = _make_app(tmp_path)
     with TestClient(app, base_url="http://127.0.0.1") as client:
         reader = _create_token(client, "reader", ["read"])
-        draft = _create_token(client, "drafter", ["read", "draft"])
         reader_bearer = reader["bearer_token"]
-        draft_bearer = draft["bearer_token"]
         assert reader_bearer.startswith(TOKEN_PREFIX)
         assert reader["token"]["scopes"] == ["read"]
         assert "secret" not in json.dumps(reader["token"]).lower()
 
+        # The draft scope was removed: token creation rejects it with 422.
+        draft_denied = client.post(
+            "/api/v1/agent/tokens",
+            headers=ADMIN_HEADERS,
+            json={"name": "drafter", "scopes": ["read", "draft"]},
+        )
+        assert draft_denied.status_code == 422, draft_denied.text
+        assert "Unsupported scope 'draft'" in draft_denied.text
+
         listed = client.get("/api/v1/agent/tokens", headers=ADMIN_HEADERS)
         assert listed.status_code == 200
-        assert {t["name"] for t in listed.json()["tokens"]} == {"reader", "drafter"}
+        assert {t["name"] for t in listed.json()["tokens"]} == {"reader"}
 
         # Delegated agent access is off by default.
         disabled = _mcp(client, reader_bearer, {"jsonrpc": "2.0", "id": 1, "method": "initialize"})
@@ -452,39 +514,27 @@ def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> Non
         assert providers_call.json()["result"]["isError"] is False
         assert providers_call.json()["result"]["structuredContent"]["status"] == "completed"
 
-        # Read scope cannot call plan_write; draft scope can reach plan_write.
-        plan_denied = _mcp(
-            client,
-            reader_bearer,
-            {
-                "jsonrpc": "2.0",
-                "id": 5,
-                "method": "tools/call",
-                "params": {"name": "plan_write", "arguments": {"request": {}}},
-            },
-        )
-        assert plan_denied.status_code == 200
-        plan_payload = plan_denied.json()["result"]["structuredContent"]
-        assert plan_denied.json()["result"]["isError"] is True
-        assert plan_payload["errors"][0]["code"] == "permission_denied"
-        plan_draft = _mcp(
-            client,
-            draft_bearer,
-            {
-                "jsonrpc": "2.0",
-                "id": 6,
-                "method": "tools/call",
-                "params": {"name": "plan_write", "arguments": {"request": {}}},
-            },
-        )
-        assert plan_draft.status_code == 200
-        draft_payload = plan_draft.json()["result"]["structuredContent"]
-        assert "permission_denied" not in {e["code"] for e in draft_payload.get("errors", [])}
+        # Read-only scope cannot reach plan_write or import_bundle.
+        for rpc_id, tool_name in ((5, "plan_write"), (6, "import_bundle")):
+            denied_call = _mcp(
+                client,
+                reader_bearer,
+                {
+                    "jsonrpc": "2.0",
+                    "id": rpc_id,
+                    "method": "tools/call",
+                    "params": {"name": tool_name, "arguments": {"request": {}}},
+                },
+            )
+            assert denied_call.status_code == 200
+            payload = denied_call.json()["result"]["structuredContent"]
+            assert denied_call.json()["result"]["isError"] is True
+            assert payload["errors"][0]["code"] == "permission_denied"
 
         # Human-only gate: commit_write is blocked in MCP and /v1/*, and counted.
         commit_mcp = _mcp(
             client,
-            draft_bearer,
+            reader_bearer,
             {
                 "jsonrpc": "2.0",
                 "id": 7,
@@ -499,16 +549,19 @@ def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> Non
 
         commit_http = client.post(
             "/v1/operations/commit_write",
-            headers={"Authorization": "Bearer " + draft_bearer},
+            headers={"Authorization": "Bearer " + reader_bearer},
             json={},
         )
         assert commit_http.status_code == 403
         assert commit_http.json()["errors"][0]["code"] == "human_only_gate"
 
-        # Agent tokens on /v1/*: read operations allowed, operator endpoints gated.
+        # Agent tokens on /v1/*: read operations allowed, import_bundle/plan_write/operator endpoints gated.
         info = client.get("/v1/info", headers={"Authorization": "Bearer " + reader_bearer})
         assert info.status_code == 200
+        assert info.json()["data"]["operations"] == sorted(AGENT_READ_OPERATIONS)
         assert "commit_write" not in info.json()["data"]["operations"]
+        assert "plan_write" not in info.json()["data"]["operations"]
+        assert "import_bundle" not in info.json()["data"]["operations"]
         assert "providers" in info.json()["data"]["operations"]
         providers_http = client.post(
             "/v1/operations/providers",
@@ -517,6 +570,14 @@ def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> Non
         )
         assert providers_http.status_code == 200
         assert providers_http.json()["status"] == "completed"
+        for operation in ("import_bundle", "plan_write"):
+            denied_http = client.post(
+                f"/v1/operations/{operation}",
+                headers={"Authorization": "Bearer " + reader_bearer},
+                json={},
+            )
+            assert denied_http.status_code == 403, operation
+            assert denied_http.json()["errors"][0]["code"] == "permission_denied"
 
         for method, path, kwargs in (
             ("get", "/api/v1/agent/policy", {}),
@@ -537,8 +598,11 @@ def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> Non
         assert ("mcp:tool:quorumrelay_health", "ok") in outcomes
         assert ("mcp:tool:providers", "completed") in outcomes
         assert ("mcp:tool:plan_write", "forbidden_scope") in outcomes
+        assert ("mcp:tool:import_bundle", "forbidden_scope") in outcomes
         assert ("mcp:tool:commit_write", "human_only_gate") in outcomes
         assert ("/v1/operations/commit_write", "human_only_gate") in outcomes
+        assert ("/v1/operations/import_bundle", "permission_denied") in outcomes
+        assert ("/v1/operations/plan_write", "permission_denied") in outcomes
         assert ("/v1/info", "completed") in outcomes
         assert ("/v1/operations/providers", "completed") in outcomes
         assert snapshot["rejected_summary"]["human_only_gate"] == 7
@@ -573,6 +637,30 @@ def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> Non
         assert unknown_tool.json()["error"]["code"] == -32602
         assert client.get("/api/v1/agent/mcp", headers={"Authorization": "Bearer " + reader_bearer}).status_code == 405
 
+        # /mcp SDK token verifier accepts agent tokens and rejects bad tokens.
+        store = app.state.agent_access_store
+        verifier_config = ServiceConfig(
+            tokens=config.tokens,
+            public_url="https://relay.example",
+            issuer_url="https://relay.example",
+        )
+        verifier = ConfiguredTokenVerifier(verifier_config, agent_store=store)
+        access = asyncio.run(verifier.verify_token(reader_bearer))
+        assert access is not None
+        assert access.client_id == "agent"
+        assert access.subject == f"agent:{reader['token']['id']}"
+        assert access.scopes == ["read"]
+        assert access.claims["agent_token_id"] == reader["token"]["id"]
+        assert access.claims["agent_token_name"] == "reader"
+        assert asyncio.run(verifier.verify_token("tl_agent_deadbeef.badsecret")) is None
+        wrong_secret = f"tl_agent_{reader['token']['id']}.badsecret"
+        assert asyncio.run(verifier.verify_token(wrong_secret)) is None
+        rejected_after_wrong = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()["rejected_summary"]
+        assert rejected_after_wrong["auth_failed_401"] == 2
+        service_access = asyncio.run(verifier.verify_token(ADMIN_TOKEN))
+        assert service_access is not None
+        assert service_access.subject == "operator"
+
         # Revocation.
         revoked = client.delete(f"/api/v1/agent/tokens/{reader['token']['id']}", headers=ADMIN_HEADERS)
         assert revoked.status_code == 200
@@ -582,6 +670,9 @@ def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> Non
         http_revoke = client.get("/v1/info", headers={"Authorization": "Bearer " + reader_bearer})
         assert http_revoke.status_code == 401
         assert http_revoke.json()["errors"][0]["code"] == "agent_token_revoked"
+        assert asyncio.run(verifier.verify_token(reader_bearer)) is None
+        rejected_after_revoke = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()["rejected_summary"]
+        assert rejected_after_revoke["revoked_401"] == 3
 
         # Missing/invalid tokens.
         missing = client.post("/api/v1/agent/mcp", headers=MCP_HEADERS, json={"jsonrpc": "2.0", "id": 13, "method": "ping"})
@@ -591,7 +682,7 @@ def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> Non
         assert invalid.status_code == 401
         assert invalid.json()["error"]["code"] == "invalid_agent_token"
 
-        # Agent token rate limit: once per minute audit entry for rate-limited calls.
+        # Agent token rate limit on /api/v1/agent/mcp: once per minute audit entry for rate-limited calls.
         assert client.put(
             "/api/v1/agent/policy",
             headers=ADMIN_HEADERS,
@@ -617,32 +708,32 @@ def test_agent_token_lifecycle_mcp_scopes_gates_and_audit(tmp_path: Path) -> Non
         assert rate_entries[0]["outcome"] == "rate_limited"
         assert rate_audit["rejected_summary"]["rate_limited_429"] == 2
 
-        # /mcp SDK token verifier accepts agent tokens and rejects bad/revoked tokens.
-        store = app.state.agent_access_store
-        verifier_config = ServiceConfig(
-            tokens=config.tokens,
-            public_url="https://relay.example",
-            issuer_url="https://relay.example",
+        # Agent token rate limit on /v1/* routes.
+        limited_http_token = _create_token(client, "limited-http", ["read"])
+        limited_http_bearer = limited_http_token["bearer_token"]
+        first_http = client.post(
+            "/v1/operations/providers",
+            headers={"Authorization": "Bearer " + limited_http_bearer},
+            json={},
         )
-        verifier = ConfiguredTokenVerifier(verifier_config, agent_store=store)
-        access = asyncio.run(verifier.verify_token(draft_bearer))
-        assert access is not None
-        assert access.client_id == "agent"
-        assert access.subject == f"agent:{draft['token']['id']}"
-        assert access.scopes == ["draft", "read"]
-        assert access.claims["agent_token_id"] == draft["token"]["id"]
-        assert access.claims["agent_token_name"] == "drafter"
-        assert asyncio.run(verifier.verify_token(reader_bearer)) is None
-        assert asyncio.run(verifier.verify_token("tl_agent_deadbeef.badsecret")) is None
-        service_access = asyncio.run(verifier.verify_token(ADMIN_TOKEN))
-        assert service_access is not None
-        assert service_access.subject == "operator"
+        assert first_http.status_code == 200
+        second_http = client.get(
+            "/v1/info",
+            headers={"Authorization": "Bearer " + limited_http_bearer},
+        )
+        assert second_http.status_code == 429
+        assert second_http.json()["errors"][0]["code"] == "agent_rate_limited"
+        assert int(second_http.headers["Retry-After"]) >= 1
+        rate_audit2 = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()
+        assert rate_audit2["rejected_summary"]["rate_limited_429"] == 3
+        rate_entries2 = [e for e in rate_audit2["entries"] if e["path_or_tool"] == "mcp:rate_limited"]
+        assert len(rate_entries2) == 2
 
 
 def test_agent_token_expiry_and_store_validation(tmp_path: Path) -> None:
     store = AgentAccessStore(
         tmp_path / "store.json",
-        valid_scopes=("read", "draft"),
+        valid_scopes=("read",),
         default_policy=AgentAccessPolicy(delegated_agents_enabled=True),
     )
     summary, bearer = store.create_token(name="short", scopes=["read"], ttl_seconds=60, now_ms=1_000_000)
@@ -655,12 +746,30 @@ def test_agent_token_expiry_and_store_validation(tmp_path: Path) -> None:
     revoked = store.authenticate_bearer("Bearer " + bearer, now_ms=1_050_000)
     assert isinstance(revoked, BearerAuthFailure)
     assert revoked.status == 401 and revoked.code == "agent_token_revoked"
+    for bad_scope in ("commit_write", "draft"):
+        try:
+            store.create_token(name="bad", scopes=[bad_scope])
+        except Exception as exc:  # noqa: BLE001
+            assert "Unsupported scope" in str(exc)
+        else:
+            raise AssertionError(f"{bad_scope} scope must be rejected")
     try:
-        store.create_token(name="bad", scopes=["commit_write"])
+        store.create_token(name="\ud800", scopes=["read"])
     except Exception as exc:  # noqa: BLE001
-        assert "Unsupported scope" in str(exc)
+        assert "UTF-8" in str(exc)
     else:
-        raise AssertionError("commit_write scope must be rejected")
+        raise AssertionError("surrogate token name must be rejected")
+
+    app, _ = _make_app(tmp_path)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        response = client.post(
+            "/api/v1/agent/tokens",
+            headers={**ADMIN_HEADERS, "Content-Type": "application/json"},
+            content=b'{"name": "\\ud800"}',
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["error"]["code"] == "token_create_failed"
+        assert client.get("/api/v1/agent/tokens", headers=ADMIN_HEADERS).status_code == 200
 
 
 def test_human_only_gate_header_variants(tmp_path: Path) -> None:
@@ -714,3 +823,422 @@ def test_public_openapi_filter_removes_private_routes() -> None:
     assert set(filtered["paths"]) == {"/health", "/api/v1/public/info"}
     assert "components" not in filtered
     assert "security" not in filtered
+
+
+def test_corrupt_sidecar_fails_closed(monkeypatch, tmp_path: Path) -> None:
+    path = tmp_path / "access.json"
+    path.write_bytes(b"{not json")
+    monkeypatch.setenv("QUORUMRELAY_AGENT_ACCESS_PATH", str(path))
+    app = create_app(build_engine(database=tmp_path / "agent.sqlite"), _config())
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        llms = client.get("/llms.txt")
+        assert llms.status_code == 403
+        assert llms.json()["error"]["code"] == "public_agents_disabled"
+        robots = client.get("/robots.txt")
+        assert robots.status_code == 200
+        assert "search=no" in robots.text
+        assert client.get("/health").status_code == 200
+        mcp = _mcp(client, "tl_agent_deadbeef.badsecret", {"jsonrpc": "2.0", "id": 1, "method": "ping"})
+        assert mcp.status_code == 403
+        assert mcp.json()["error"]["code"] == "delegated_agents_disabled"
+    backups = list(tmp_path.glob("access.json.corrupt.*"))
+    assert backups
+    closed = json.loads(path.read_text(encoding="utf-8"))
+    assert closed["policy"]["public_agents_enabled"] is False
+    assert closed["policy"]["delegated_agents_enabled"] is False
+    assert closed["tokens"] == []
+
+
+def test_env_public_agents_off_overrides_persisted_policy(monkeypatch, tmp_path: Path) -> None:
+    path = tmp_path / "access.json"
+    monkeypatch.setenv("QUORUMRELAY_AGENT_ACCESS_PATH", str(path))
+    first_app = create_app(build_engine(database=tmp_path / "first.sqlite"), _config())
+    with TestClient(first_app, base_url="http://127.0.0.1") as client:
+        assert client.get("/llms.txt").status_code == 200
+        assert client.get("/api/v1/agent/policy", headers=ADMIN_HEADERS).json()["public_agents_enabled"] is True
+        persisted_policy = client.put(
+            "/api/v1/agent/policy",
+            headers=ADMIN_HEADERS,
+            json={"public_agents_enabled": True},
+        )
+        assert persisted_policy.status_code == 200
+    persisted = json.loads(path.read_text(encoding="utf-8"))
+    assert persisted["policy"]["public_agents_enabled"] is True
+
+    monkeypatch.setenv("QUORUMRELAY_PUBLIC_AGENTS_ENABLED", "false")
+    second_app = create_app(build_engine(database=tmp_path / "second.sqlite"), _config())
+    with TestClient(second_app, base_url="http://127.0.0.1") as client:
+        llms = client.get("/llms.txt")
+        assert llms.status_code == 403
+        assert llms.json()["error"]["code"] == "public_agents_disabled"
+        robots = client.get("/robots.txt")
+        assert robots.status_code == 200
+        assert "search=no" in robots.text
+        policy = client.get("/api/v1/agent/policy", headers=ADMIN_HEADERS)
+        assert policy.status_code == 200
+        assert policy.json()["public_agents_enabled"] is False
+        enable = client.put(
+            "/api/v1/agent/policy",
+            headers=ADMIN_HEADERS,
+            json={"public_agents_enabled": True},
+        )
+        assert enable.status_code == 422
+        assert enable.json()["error"]["code"] == "policy_update_failed"
+        assert client.get("/health").status_code == 200
+
+    # An unrecognized env value also forces public agent access off (fail closed).
+    monkeypatch.setenv("QUORUMRELAY_PUBLIC_AGENTS_ENABLED", "maybe")
+    third_app = create_app(build_engine(database=tmp_path / "third.sqlite"), _config())
+    with TestClient(third_app, base_url="http://127.0.0.1") as client:
+        assert client.get("/llms.txt").status_code == 403
+
+
+def test_unwritable_settings_folder_fails_closed(monkeypatch, tmp_path: Path) -> None:
+    blocker = tmp_path / "blocked"
+    blocker.write_text("not a directory", encoding="utf-8")
+    monkeypatch.setenv("QUORUMRELAY_AGENT_ACCESS_PATH", str(blocker / "access.json"))
+    app = create_app(build_engine(database=tmp_path / "agent.sqlite"), _config())
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        llms = client.get("/llms.txt")
+        assert llms.status_code == 403
+        assert llms.json()["error"]["code"] == "public_agents_disabled"
+        assert client.get("/health").status_code == 200
+        robots = client.get("/robots.txt")
+        assert robots.status_code == 200
+        assert "search=no" in robots.text
+        update = client.put(
+            "/api/v1/agent/policy",
+            headers=ADMIN_HEADERS,
+            json={"public_agents_enabled": False},
+        )
+        assert update.status_code == 500
+        assert update.json()["error"]["code"] == "policy_update_failed"
+
+
+def test_v1_and_custom_agent_mcp_timeouts_are_audited(monkeypatch, tmp_path: Path) -> None:
+    def slow_execute(engine, principal, operation, payload, context=None, content=None):
+        time.sleep(1.0)
+        return OperationResult("completed", data={})
+
+    monkeypatch.setattr("civic_data_connectors.transports.http.execute", slow_execute)
+    monkeypatch.setattr("civic_data_connectors.transports.runtime.execute", slow_execute)
+    engine = build_engine(database=tmp_path / "agent.sqlite")
+    config = ServiceConfig(tokens=_config().tokens, request_timeout=0.2)
+    app = create_app(engine, config)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        reader = _create_token(client, "reader", ["read"])
+        reader_bearer = reader["bearer_token"]
+        _enable_delegated(client)
+
+        v1_timeout = client.post(
+            "/v1/operations/providers",
+            headers={"Authorization": "Bearer " + reader_bearer},
+            json={},
+        )
+        assert v1_timeout.status_code == 503, v1_timeout.text
+        assert v1_timeout.json()["errors"][0]["code"] == "deadline_exceeded"
+
+        mcp_timeout = _mcp(
+            client,
+            reader_bearer,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "providers", "arguments": {"request": {}}},
+            },
+        )
+        assert mcp_timeout.status_code == 503, mcp_timeout.text
+        assert mcp_timeout.json()["errors"][0]["code"] == "deadline_exceeded"
+
+        audit = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()
+        entries = [(e["path_or_tool"], e["outcome"], e["status_code"]) for e in audit["entries"]]
+        assert ("/v1/operations/providers", "deadline_exceeded", 503) in entries
+        assert ("mcp:tool:providers", "deadline_exceeded", 503) in entries
+
+
+def test_sdk_mcp_timeout_is_audited(monkeypatch, tmp_path: Path) -> None:
+    def slow_execute(engine, principal, operation, payload, context=None, content=None):
+        time.sleep(1.0)
+        return OperationResult("completed", data={})
+
+    monkeypatch.setattr("civic_data_connectors.transports.mcp.execute", slow_execute)
+    monkeypatch.setattr("civic_data_connectors.transports.runtime.execute", slow_execute)
+    engine = build_engine(database=tmp_path / "agent.sqlite")
+    config = ServiceConfig(mcp=True, request_timeout=0.2)
+    app = create_app(engine, config)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        reader = _create_token(client, "reader", ["read"])
+        reader_bearer = reader["bearer_token"]
+        _enable_delegated(client)
+        init = _sdk_mcp(client, reader_bearer, _sdk_initialize_body(1))
+        assert init.status_code == 200, init.text
+        session_id = init.headers.get("mcp-session-id")
+        assert session_id
+        session_headers = {
+            "Mcp-Session-Id": session_id,
+            "MCP-Protocol-Version": "2025-11-25",
+        }
+        note = _sdk_mcp(
+            client,
+            reader_bearer,
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            extra_headers=session_headers,
+        )
+        assert note.status_code == 202, note.text
+        timed_out = _sdk_mcp(
+            client,
+            reader_bearer,
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "providers", "arguments": {"request": {}}},
+            },
+            extra_headers=session_headers,
+        )
+        assert timed_out.status_code in {200, 503}, timed_out.text
+        entries = []
+        for _ in range(30):
+            audit = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()
+            entries = [(e["path_or_tool"], e["outcome"], e["status_code"]) for e in audit["entries"]]
+            if ("mcp:tool:providers", "deadline_exceeded", 503) in entries:
+                break
+            time.sleep(0.05)
+        assert ("mcp:tool:providers", "deadline_exceeded", 503) in entries
+
+
+def test_sdk_mcp_guard_auth_scopes_audit_and_rejected_counts(tmp_path: Path) -> None:
+    engine = build_engine(database=tmp_path / "agent.sqlite")
+    app = create_app(engine, ServiceConfig(mcp=True))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        reader = _create_token(client, "reader", ["read"])
+        reader_bearer = reader["bearer_token"]
+        _enable_delegated(client)
+
+        init = _sdk_mcp(client, reader_bearer, _sdk_initialize_body(1))
+        assert init.status_code == 200, init.text
+        session_id = init.headers.get("mcp-session-id")
+        assert session_id
+        assert "quorumrelay" in init.text
+        session_headers = {
+            "Mcp-Session-Id": session_id,
+            "MCP-Protocol-Version": "2025-11-25",
+        }
+
+        note = _sdk_mcp(
+            client,
+            reader_bearer,
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            extra_headers=session_headers,
+        )
+        assert note.status_code == 202, note.text
+
+        tools = _sdk_mcp(
+            client,
+            reader_bearer,
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            extra_headers=session_headers,
+        )
+        assert tools.status_code == 200, tools.text
+        assert "providers" in tools.text
+        assert "quorumrelay_health" not in tools.text
+
+        resources = _sdk_mcp(
+            client,
+            reader_bearer,
+            {"jsonrpc": "2.0", "id": 3, "method": "resources/list"},
+            extra_headers=session_headers,
+        )
+        assert resources.status_code == 200, resources.text
+        assert "resources" in resources.text
+
+        providers_call = _sdk_mcp(
+            client,
+            reader_bearer,
+            {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {"name": "providers", "arguments": {"request": {}}},
+            },
+            extra_headers=session_headers,
+        )
+        assert providers_call.status_code == 200, providers_call.text
+        assert "completed" in providers_call.text
+
+        for rpc_id, tool_name, expected in (
+            (5, "plan_write", "permission_denied"),
+            (6, "import_bundle", "permission_denied"),
+            (7, "commit_write", "human_only_gate"),
+        ):
+            call = _sdk_mcp(
+                client,
+                reader_bearer,
+                {
+                    "jsonrpc": "2.0",
+                    "id": rpc_id,
+                    "method": "tools/call",
+                    "params": {"name": tool_name, "arguments": {"request": {}}},
+                },
+                extra_headers=session_headers,
+            )
+            assert call.status_code == 200, call.text
+            assert expected in call.text, (tool_name, call.text)
+
+        unknown_method = _sdk_mcp(
+            client,
+            reader_bearer,
+            {"jsonrpc": "2.0", "id": 8, "method": "nope"},
+            extra_headers=session_headers,
+        )
+        assert unknown_method.status_code == 200, unknown_method.text
+        assert "-32601" in unknown_method.text
+
+        unknown_tool = _sdk_mcp(
+            client,
+            reader_bearer,
+            {
+                "jsonrpc": "2.0",
+                "id": 9,
+                "method": "tools/call",
+                "params": {"name": "nope", "arguments": {}},
+            },
+            extra_headers=session_headers,
+        )
+        assert unknown_tool.status_code == 200, unknown_tool.text
+        assert "Unknown tool" in unknown_tool.text
+
+        audit = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()
+        entries = [(e["path_or_tool"], e["outcome"], e["status_code"]) for e in audit["entries"]]
+        assert ("mcp:initialize", "ok", 200) in entries
+        assert ("mcp:notifications/initialized", "ok", 202) in entries
+        assert ("mcp:tools/list", "ok", 200) in entries
+        assert ("mcp:resources/list", "ok", 200) in entries
+        assert ("mcp:tool:providers", "completed", 200) in entries
+        assert ("mcp:tool:plan_write", "forbidden_scope", 200) in entries
+        assert ("mcp:tool:import_bundle", "forbidden_scope", 200) in entries
+        assert ("mcp:tool:commit_write", "human_only_gate", 200) in entries
+        assert ("mcp:nope", "method_not_found", 200) in entries
+        assert ("mcp:tool:nope", "unknown_tool", 200) in entries
+        assert audit["rejected_summary"]["human_only_gate"] == 1
+
+        # Wrong secret on a real token id, wrong scheme, mixed, and duplicate agent tokens are rejected.
+        token_id = reader["token"]["id"]
+        wrong_secret = _sdk_mcp(client, f"tl_agent_{token_id}.badsecret", _sdk_initialize_body(10))
+        assert wrong_secret.status_code == 401, wrong_secret.text
+        assert wrong_secret.json()["error"]["code"] == "invalid_agent_token"
+        token_scheme = client.post(
+            "/mcp",
+            headers={**MCP_HEADERS, "Authorization": "Token " + reader_bearer},
+            json=_sdk_initialize_body(11),
+        )
+        assert token_scheme.status_code == 401, token_scheme.text
+        assert token_scheme.json()["error"]["code"] == "invalid_agent_token"
+        mixed = client.post(
+            "/mcp",
+            headers={
+                **MCP_HEADERS,
+                "Authorization": f"Bearer {reader_bearer}, Bearer tl_agent_deadbeef.badsecret",
+            },
+            json=_sdk_initialize_body(12),
+        )
+        assert mixed.status_code == 401, mixed.text
+        assert mixed.json()["error"]["code"] == "invalid_agent_token"
+        duplicate = client.post(
+            "/mcp",
+            headers=[
+                ("Accept", MCP_HEADERS["Accept"]),
+                ("authorization", "Bearer " + reader_bearer),
+                ("authorization", "Bearer tl_agent_deadbeef.badsecret"),
+            ],
+            json=_sdk_initialize_body(13),
+        )
+        assert duplicate.status_code == 401, duplicate.text
+        assert duplicate.json()["error"]["code"] == "invalid_agent_token"
+        rejected_auth = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()["rejected_summary"]
+        assert rejected_auth["auth_failed_401"] == 4
+
+        # Revocation.
+        revoked = client.delete(f"/api/v1/agent/tokens/{token_id}", headers=ADMIN_HEADERS)
+        assert revoked.status_code == 200
+        after_revoke = _sdk_mcp(client, reader_bearer, _sdk_initialize_body(14))
+        assert after_revoke.status_code == 401, after_revoke.text
+        assert after_revoke.json()["error"]["code"] == "agent_token_revoked"
+        rejected_revoked = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()["rejected_summary"]
+        assert rejected_revoked["revoked_401"] == 1
+
+        # Rate limit on /mcp applies to every request (including initialize/tools/list),
+        # and a spoofed internal guard header cannot bypass it.
+        assert client.put(
+            "/api/v1/agent/policy",
+            headers=ADMIN_HEADERS,
+            json={"delegated_agents_enabled": True, "rate_limit_per_minute": 1},
+        ).status_code == 200
+        limited = _create_token(client, "limited", ["read"])
+        limited_bearer = limited["bearer_token"]
+        first = _sdk_mcp(client, limited_bearer, _sdk_initialize_body(15))
+        assert first.status_code == 200, first.text
+        second = _sdk_mcp(
+            client,
+            limited_bearer,
+            _sdk_initialize_body(16),
+            extra_headers={"x-quorumrelay-mcp-guard": "1"},
+        )
+        assert second.status_code == 429, second.text
+        assert second.json()["error"]["code"] == "agent_rate_limited"
+        assert int(second.headers["Retry-After"]) >= 1
+        third = _sdk_mcp(client, limited_bearer, _sdk_initialize_body(17))
+        assert third.status_code == 429
+        rate_audit = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()
+        rate_entries = [e for e in rate_audit["entries"] if e["path_or_tool"] == "mcp:rate_limited"]
+        assert len(rate_entries) == 1
+        assert rate_entries[0]["outcome"] == "rate_limited"
+        assert rate_audit["rejected_summary"]["rate_limited_429"] == 2
+
+
+def test_sdk_mcp_with_configured_service_tokens(tmp_path: Path) -> None:
+    engine = build_engine(database=tmp_path / "agent.sqlite")
+    config = ServiceConfig(
+        tokens=_config().tokens,
+        public_url="https://relay.example",
+        issuer_url="https://relay.example",
+        mcp=True,
+    )
+    app = create_app(engine, config)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        # An admin service token still works on /mcp and is not audited as an agent call.
+        admin_init = _sdk_mcp(client, ADMIN_TOKEN, _sdk_initialize_body(1))
+        assert admin_init.status_code == 200, admin_init.text
+        assert admin_init.headers.get("mcp-session-id")
+        audit = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()
+        assert audit["entries"] == []
+
+        # Unauthenticated /mcp requests are rejected by the SDK verifier.
+        no_auth = _sdk_mcp(client, None, _sdk_initialize_body(2))
+        assert no_auth.status_code == 401, no_auth.text
+
+        reader = _create_token(client, "reader", ["read"])
+        reader_bearer = reader["bearer_token"]
+        _enable_delegated(client)
+        reader_init = _sdk_mcp(client, reader_bearer, _sdk_initialize_body(3))
+        assert reader_init.status_code == 200, reader_init.text
+        assert reader_init.headers.get("mcp-session-id")
+        audit_after_reader = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()
+        assert ("mcp:initialize", "ok", 200) in [
+            (e["path_or_tool"], e["outcome"], e["status_code"]) for e in audit_after_reader["entries"]
+        ]
+
+        wrong = _sdk_mcp(client, f"tl_agent_{reader['token']['id']}.badsecret", _sdk_initialize_body(4))
+        assert wrong.status_code == 401, wrong.text
+        assert wrong.json()["error"]["code"] == "invalid_agent_token"
+        rejected = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()["rejected_summary"]
+        assert rejected["auth_failed_401"] == 1
+
+        revoked = client.delete(f"/api/v1/agent/tokens/{reader['token']['id']}", headers=ADMIN_HEADERS)
+        assert revoked.status_code == 200
+        after_revoke = _sdk_mcp(client, reader_bearer, _sdk_initialize_body(5))
+        assert after_revoke.status_code == 401, after_revoke.text
+        assert after_revoke.json()["error"]["code"] == "agent_token_revoked"
+        rejected2 = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()["rejected_summary"]
+        assert rejected2["revoked_401"] == 1

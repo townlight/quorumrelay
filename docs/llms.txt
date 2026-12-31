@@ -25,9 +25,10 @@ Standard: ForkCommons Agent-Ready Standard v1.0
 
 ## Operator Control Surface Status
 - Agent Access policy, token, and audit controls are API-only on unreleased `main`; a dedicated Agent Access UI panel or CLI is pending. They require a trusted service token whose configured principal has `"admin": true` in the service `tokens` map (or a local principal configured with `"admin": true`).
-- Delegated agent tokens (`tl_agent_...`) are blocked from the operator endpoints and from `commit_write`; a `read` scope allows read operations and a `draft` scope also allows `plan_write`.
-- Turning public agent access off returns 403 `public_agents_disabled` on `/llms.txt`, `/api/v1/public/openapi.json`, `/api/v1/public/info`, and `/api/v1/public/providers`; `/health` and `/robots.txt` remain available.
+- Delegated agent tokens (`tl_agent_...`) are blocked from the operator endpoints and from `commit_write`; the only supported scope is `read` (all read operations except `import_bundle`, which persists imported data).
+- Turning public agent access off returns 403 `public_agents_disabled` on `/llms.txt`, `/api/v1/public/openapi.json`, `/api/v1/public/info`, and `/api/v1/public/providers`; `/health` and `/robots.txt` remain available. Setting `QUORUMRELAY_PUBLIC_AGENTS_ENABLED=false` forces public agent access off even when a persisted sidecar policy says on.
 - Public rate limiting uses one shared per-client bucket across discovery (`/llms.txt`, `/api/v1/public/openapi.json`) and the public routes (`/api/v1/public/info`, `/api/v1/public/providers`).
+- The official SDK `/mcp` endpoint applies the same agent token authentication, per-token rate limit, audit trail, and human-only gates as `/api/v1/agent/mcp`.
 
 ## References
 - Repository: https://github.com/townlight/quorumrelay

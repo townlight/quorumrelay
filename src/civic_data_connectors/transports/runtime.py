@@ -16,6 +16,7 @@ OPERATIONS = (
     "plan_write", "commit_write", "receipt", "status", "cancel",
 )
 READ_OPERATIONS = frozenset(OPERATIONS) - {"plan_write", "commit_write"}
+AGENT_READ_OPERATIONS = READ_OPERATIONS - {"import_bundle"}
 
 
 def failure(code: str, message: str, *, operation_id=None) -> OperationResult:
