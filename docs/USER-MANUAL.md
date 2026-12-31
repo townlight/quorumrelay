@@ -412,7 +412,7 @@ File upload uses <code>POST /v1/files</code> and returns an opaque caller-scoped
 
 ### MCP
 
-Run local MCP stdio with <code>quorumrelay mcp</code>. An operator-owned client can also use Streamable HTTP at <code>/mcp</code> when the service is explicitly configured for MCP. Both use the same engine operations and result envelope. For supported protocol versions, resource delivery, authentication and cancellation behavior, see [the MCP reference](MCP.md). The service does not issue OAuth tokens or expose provider credentials to model tool arguments.
+Run local MCP stdio with <code>quorumrelay mcp</code>. An operator-owned client can also use Streamable HTTP at <code>/mcp</code> when the service is explicitly configured for MCP. Both use the same engine operations and result envelope. For supported protocol versions, resource delivery, authentication and cancellation behavior, see [the MCP reference](MCP.md). The service does not issue OAuth tokens or expose provider credentials to model tool arguments. On unreleased `main`, the service also exposes an operator-controlled JSON-RPC 2.0 agent MCP endpoint at <code>/api/v1/agent/mcp</code> that requires a scoped delegated agent token (off by default).
 
 ## 8. Bounds, privacy and operational ownership
 
@@ -449,8 +449,37 @@ A continuation token is opaque state. Supply the exact returned checkpoint under
 | File handle missing or rejected | Confirm the same authenticated principal/client/tenant, file purpose, expiry and hash/length. A handle is scoped and temporary. |
 | Write response timeout or uncertain receipt | Read the existing <code>receipt</code> for the exact plan. Do not issue a new create until reconciliation determines the prior effect. |
 
-## 10. Related references
+## 10. Agent-Ready access
 
+Unreleased `main` implements the ForkCommons Agent-Ready Standard v1.0 (Level 3) for the standalone service; the published `0.1.0.dev15` preview predates the Agent-Ready files. The repository ships [install-manifest.json](../install-manifest.json), [docs/AGENT-API.md](AGENT-API.md), and [docs/llms.txt](llms.txt).
+
+**For operators.** Public agent access is on by default for read-only discovery and public read routes, while AI model training crawlers and delegated agent tokens are off by default. Operators can turn public access off, allow or deny AI training, enable delegated agent tokens, and set a per-client public rate limit through the API-only controls at <code>/api/v1/agent/policy</code>, <code>/api/v1/agent/tokens</code>, and <code>/api/v1/agent/audit</code>. A dedicated Agent Access screen or CLI is pending; these controls require a trusted service token whose configured principal has <code>"admin": true</code>. Public discovery is <code>/robots.txt</code>, <code>/llms.txt</code>, and the filtered public-only <code>/api/v1/public/openapi.json</code>; public read routes are <code>/api/v1/public/info</code> and <code>/api/v1/public/providers</code>. <code>/health</code> and <code>/robots.txt</code> stay available when public agent access is off.
+
+**For integrators.** Delegated agent tokens use the format <code>tl_agent_&lt;id&gt;.&lt;secret&gt;</code> and carry the <code>read</code> or <code>draft</code> scope. A <code>read</code> token can call read operations; a <code>draft</code> token can also call <code>plan_write</code>. No delegated token can call <code>commit_write</code>: that operation, operator endpoints, and other human-only gates return <code>human_only_gate</code>. Agent tokens work on <code>/api/v1/agent/mcp</code>, on <code>/v1/*</code>, and on the official-SDK <code>/mcp</code> endpoint when enabled. Every agent call is recorded in the bounded audit trail. State lives in a JSON sidecar at <code>QUORUMRELAY_AGENT_ACCESS_PATH</code>, <code>TOWNLIGHT_PROFILE_ROOT/agent-access/quorumrelay.json</code>, or the platform default; environment variables use the <code>QUORUMRELAY_</code> prefix.
+
+**Architecture.** The diagram below shows the public discovery path, the operator control surface, and the delegated agent paths into the shared engine.
+
+~~~mermaid
+flowchart LR
+  Public["Public discovery and read routes"] --> Policy["Public policy and rate limit"]
+  Policy --> Engine["Shared engine operations"]
+  Operator["Admin service token"] --> Controls["Policy, tokens, audit API"]
+  Controls --> Store["AgentAccessStore sidecar"]
+  Agent["Scoped tl_agent_ token"] --> AgentMCP["/api/v1/agent/mcp"]
+  Agent --> V1["/v1/* and /mcp"]
+  AgentMCP --> Gate["Human-only gate on commit_write"]
+  V1 --> Gate
+  AgentMCP --> Engine
+  V1 --> Engine
+  AgentMCP --> Store
+  V1 --> Store
+~~~
+
+See [the Agent API guide](AGENT-API.md) for exact endpoints, environment variables, examples, and verification commands.
+
+## 11. Related references
+
+- [Agent API guide](AGENT-API.md)
 - [Python SDK and provider examples](SDK.md)
 - [External interfaces, CLI and service security](INTERFACES.md)
 - [Engine/schema contract](ENGINE-CONTRACT.md)

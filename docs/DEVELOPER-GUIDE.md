@@ -223,7 +223,14 @@ an explicitly authorized file and pass its opaque `file_handle`.
 | `POST /v1/jobs/{operation}` | Submit bounded asynchronous work; inspect its operation ID |
 | `POST /v1/files` | Multipart `file` or raw octet-stream upload |
 | `GET /v1/files/{handle}` | Authenticated, scoped byte stream |
-| `/mcp` | Optional official-SDK Streamable HTTP transport |
+| `/mcp` | Optional official-SDK Streamable HTTP transport (also accepts scoped agent tokens when enabled) |
+| `GET /robots.txt`, `GET /llms.txt` | Agent-Ready public discovery |
+| `GET /api/v1/public/openapi.json` | Filtered public-only OpenAPI (GET routes, no security schemes) |
+| `GET /api/v1/public/info`, `GET /api/v1/public/providers` | Public read-only metadata and provider catalog |
+| `GET/PUT /api/v1/agent/policy` | Operator Agent Access policy (admin service token only) |
+| `GET/POST /api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}` | Operator scoped agent token administration |
+| `GET /api/v1/agent/audit` | Operator audit trail and rejected-call summary |
+| `POST /api/v1/agent/mcp` | Scoped-bearer JSON-RPC 2.0 MCP endpoint (default off) |
 
 [OpenAPI download](api/openapi.json), [generated API reference](API-REFERENCE.md)
 and [JSON schemas](api/schemas/result.schema.json) are generated from the actual
@@ -256,7 +263,9 @@ The following marker is deliberately not a deployable credential:
 Start with `quorumrelay serve --config private-service.json --database state.sqlite`.
 Send `Authorization: Bearer SERVICE_TOKEN`. Protect the file with OS permissions.
 Provider credentials, if needed, belong inside that trusted principal's
-`credentials` configuration; they are never public operation arguments.
+`credentials` configuration; they are never public operation arguments. Add
+`"admin": true` to a trusted service principal only when that operator token
+should manage the Agent-Ready policy, token, and audit endpoints.
 
 Non-loopback binding requires `allow_network`, authenticated tokens and an
 explicit `allowed_hosts` list. Configure exact `allowed_origins`, HTTPS/reverse
@@ -357,7 +366,12 @@ Authenticated HTTP MCP additionally needs `public_url` and `issuer_url` for
 protected-resource metadata. The built-in opaque-token policy is not a JWT
 signature verifier or authorization server. Python hosts can supply an external
 official-SDK token verifier and trusted principal resolver. Validate the audience
-and keep service/OAuth identity separate from provider credentials.
+and keep service/OAuth identity separate from provider credentials. When the
+Agent-Ready store is present, the built-in verifier also accepts scoped
+`tl_agent_...` tokens (default off) and maps them to a least-privilege agent
+principal. The separate JSON-RPC 2.0 agent MCP endpoint at `/api/v1/agent/mcp`
+requires a scoped agent token and records every call in the audit trail; see
+[the Agent API guide](AGENT-API.md).
 
 Tested revisions are 2026-07-28 and 2025-11-25 on both transports. Modern requests
 use per-request version/capabilities; legacy uses initialize/initialized and
@@ -509,3 +523,19 @@ Separate authorized browser trial observed create201/update-upload200 and exact
 134-byte download. See `BOARDABLE-WRITES.md` and
 `verification/boardable-current-builder-2026-11-16.json` under docs.
 For the full dev15 scope, including the mapped single meetings and weekly series added separately, see [Boardable writes](BOARDABLE-WRITES.md).
+
+## 12. Agent-Ready Standard
+
+Unreleased `main` implements the ForkCommons Agent-Ready Standard v1.0 (Level 3) for the standalone service. The published `0.1.0.dev15` preview predates the Agent-Ready files (Level 0). See [the Agent API guide](AGENT-API.md) and [install-manifest.json](../install-manifest.json).
+
+- **Public discovery:** `GET /robots.txt`, `GET /llms.txt`, `GET /api/v1/public/openapi.json` (filtered public-only GET routes, no security schemes), `GET /api/v1/public/info`, and `GET /api/v1/public/providers`. The public-agents OFF switch returns `403 public_agents_disabled` on public routes while `/health` and `/robots.txt` stay available; one shared per-client sliding-window rate limit returns `429 public_rate_limited` with `Retry-After`.
+- **Operator controls:** `GET/PUT /api/v1/agent/policy`, `GET/POST /api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}`, and `GET /api/v1/agent/audit`. They require a trusted service token whose principal has `"admin": true` (or the local principal when no service tokens are configured). The controls are API-only on `main`; a dedicated UI panel or CLI is pending.
+- **Delegated agent tokens:** `tl_agent_<id>.<secret>` tokens with `read` or `draft` scopes (`draft` additionally grants `plan_write` with the `write:plan` authorization grant). They are off by default and work on `POST /api/v1/agent/mcp`, on `/v1/*`, and on the official-SDK `/mcp` endpoint when enabled. `commit_write` and operator endpoints return `403 human_only_gate` for agent tokens; agent calls are audited.
+- **Configuration:** `QUORUMRELAY_PUBLIC_AGENTS_ENABLED`, `QUORUMRELAY_AI_TRAINING_ALLOWED`, `QUORUMRELAY_DELEGATED_AGENTS_ENABLED`, `QUORUMRELAY_AGENT_RATE_LIMIT_PER_MINUTE`, `QUORUMRELAY_AGENT_ACCESS_PATH`, `TOWNLIGHT_PROFILE_ROOT`, and `QUORUMRELAY_TESTING`.
+
+Verify the manifest and regression tests:
+
+```sh
+python .forkcommons-standard/tools/forkcommons-agent-check/agent_check.py verify-manifest install-manifest.json
+python -X utf8 -m pytest tests/test_agent_ready.py -q
+```

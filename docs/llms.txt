@@ -1,0 +1,34 @@
+# QuorumRelay
+
+> Standalone civic-data connector engine for retrieving, normalizing, searching, exporting, and planning authorized writes against public meeting systems.
+
+Version: 0.1.0.dev15
+Standard: ForkCommons Agent-Ready Standard v1.0
+- Public agent read access (ai-input): on
+- AI model training crawlers (ai-train): off
+
+## Public Read-Only & Discovery
+- OpenAPI (public routes only): `/api/v1/public/openapi.json`
+- Crawler policy: `/robots.txt`
+- `/health`
+- `/api/v1/public/info`
+- `/api/v1/public/providers`
+
+## Delegated Agent Access (Operator-Controlled, Default Off)
+- MCP JSON-RPC endpoint: `POST /api/v1/agent/mcp` (requires scoped `Authorization: Bearer tl_agent_...` token and operator opt-in; host module supplies operator UI controls).
+- Operator controls (human operator session only): `/api/v1/agent/policy`, `/api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}`, `/api/v1/agent/audit`.
+
+## Human-Only Gates
+- Operator policy, token administration, and audit endpoints require an admin service token and are blocked for agent Bearer tokens.
+- `commit_write` provider mutations require a human operator service token and are blocked for delegated agent Bearer tokens.
+- Provider credentials, tenant scopes, and write grants remain trusted operator configuration and are never accepted from agent requests.
+
+## Operator Control Surface Status
+- Agent Access policy, token, and audit controls are API-only on unreleased `main`; a dedicated Agent Access UI panel or CLI is pending. They require a trusted service token whose configured principal has `"admin": true` in the service `tokens` map (or a local principal configured with `"admin": true`).
+- Delegated agent tokens (`tl_agent_...`) are blocked from the operator endpoints and from `commit_write`; a `read` scope allows read operations and a `draft` scope also allows `plan_write`.
+- Turning public agent access off returns 403 `public_agents_disabled` on `/llms.txt`, `/api/v1/public/openapi.json`, `/api/v1/public/info`, and `/api/v1/public/providers`; `/health` and `/robots.txt` remain available.
+- Public rate limiting uses one shared per-client bucket across discovery (`/llms.txt`, `/api/v1/public/openapi.json`) and the public routes (`/api/v1/public/info`, `/api/v1/public/providers`).
+
+## References
+- Repository: https://github.com/townlight/quorumrelay
+- Documentation: https://github.com/townlight/quorumrelay/blob/main/docs/AGENT-API.md

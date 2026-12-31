@@ -8,7 +8,7 @@ Civic records, with their source. QuorumRelay is a standalone civic-data connect
 
 Identify configured sources, discover and retrieve records, normalize saved captures, search available information, export portable bundles, and plan explicitly authorized provider writes through one shared result contract. Python, CLI, HTTP/OpenAPI, MCP and a TypeScript HTTP client use the same engine. Your application owns its records, access policy, review and service lifecycle.
 
-[Website](https://townlight.github.io/quorumrelay/) · [User manual](https://townlight.github.io/quorumrelay/docs/user-manual/) · [Developer guide](https://townlight.github.io/quorumrelay/docs/developer-guide/) · [Architecture](https://townlight.github.io/quorumrelay/docs/architecture/) · [API reference](https://townlight.github.io/quorumrelay/docs/api-reference/)
+[Website](https://townlight.org/quorumrelay/) · [User manual](https://townlight.org/quorumrelay/docs/user-manual/) · [Developer guide](https://townlight.org/quorumrelay/docs/developer-guide/) · [Architecture](https://townlight.org/quorumrelay/docs/architecture/) · [API reference](https://townlight.org/quorumrelay/docs/api-reference/)
 
 ## Start with the published package
 
@@ -29,9 +29,16 @@ Townlight, TownReporter, CivicCast Brief and TownRecord are reference integratio
 
 This preview fixes [TownCloud public agenda, minutes and packet downloads](docs/TOWNCLOUD-AGENDA.md) from both published listing formats and adds [gWorks production draft title, location and schedule updates](docs/GWORKS-EDITOR.md#production-one-unpublished-meeting-title-location-or-schedule), one field at a time. Further TownCloud writes stay parked. The release also improves [Wistia swap readback](docs/WISTIA-SWAP.md) when the provider supplies comparable original-file metadata.
 
+## Agent-Ready Standard
+
+QuorumRelay follows the [ForkCommons Agent-Ready Standard v1.0](https://github.com/forkcommons/.github/blob/main/docs/AGENT-READY-STANDARD.md). The published `0.1.0.dev15` preview predates the Agent-Ready files (Level 0); unreleased `main` implements Level 3 for the standalone service. The repository publishes [install-manifest.json](install-manifest.json), [docs/AGENT-API.md](docs/AGENT-API.md), and [docs/llms.txt](docs/llms.txt).
+
+On unreleased `main`, a configured service exposes `/robots.txt`, `/llms.txt`, a filtered public-only `/api/v1/public/openapi.json`, public read endpoints (`/api/v1/public/info`, `/api/v1/public/providers`), operator policy/token/audit controls under `/api/v1/agent/`, a scoped-bearer JSON-RPC 2.0 MCP endpoint at `/api/v1/agent/mcp`, and human-only gates. Operator controls are API-only on `main` (a dedicated UI panel or CLI is pending); they require a trusted service token whose principal has `"admin": true`. Delegated agent tokens (`tl_agent_...`) are off by default, use `read` or `draft` scopes, and are blocked from `commit_write` and operator endpoints. The existing official-SDK `/mcp` endpoint also accepts scoped agent tokens when enabled. See [docs/AGENT-API.md](docs/AGENT-API.md) for endpoints, environment variables, and examples.
+
 ## Reference and development
 
 - [Python SDK](docs/SDK.md), [CLI/HTTP/TypeScript](docs/INTERFACES.md), [MCP stdio and HTTP](docs/MCP.md)
+- [Agent-Ready guide](docs/AGENT-API.md), [llms.txt](docs/llms.txt), [install manifest](install-manifest.json)
 - [Operation requests and responses](docs/OPERATION-REQUESTS.md), [OpenAPI](docs/api/openapi.json) and [JSON schemas](docs/api/schemas/)
 - [Write planning and receipts](docs/WRITE-CONTRACT.md), [provider mappings](docs/PROVIDER-NATIVE-MAPPINGS.md), [BoardDocs public reader](docs/BOARDDOCS-PUBLIC.md), [CivicClerk Select reads/writes](docs/CIVICCLERK-SELECT.md)
 - [Examples](examples/README.md), [TypeScript client](client/README.md)

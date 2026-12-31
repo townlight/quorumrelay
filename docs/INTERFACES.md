@@ -170,3 +170,13 @@ to public client methods when the consumer owns cancellation.
 Check the service version before use and pin both deployment artifacts.
 
 MCP cancellation also covers progress delivery: a cancelled progress notification signals cooperative engine cancellation, allowing the worker to save its actual terminal result. It must not leave a finished worker recorded as running. Provider write reconciliation and receipt rules still apply.
+
+## Agent-Ready Standard
+
+Unreleased `main` implements the ForkCommons Agent-Ready Standard v1.0 (Level 3) for the standalone service; the published `0.1.0.dev15` preview predates the Agent-Ready files. See [the Agent API guide](AGENT-API.md) and [install-manifest.json](../install-manifest.json) for the complete contract.
+
+- **Public discovery:** `GET /robots.txt` (with `Content-Signal`), `GET /llms.txt`, and a filtered public-only `GET /api/v1/public/openapi.json` containing only public GET routes and no security schemes. `GET /api/v1/public/info` and `GET /api/v1/public/providers` return public metadata and the static provider catalog.
+- **Policy and rate limit:** `AgentPublicPolicyMiddleware` enforces the operator's `public_agents_enabled` switch (403 `public_agents_disabled` on public routes; `/health` and `/robots.txt` stay available) and one shared per-client sliding-window rate limit (429 `public_rate_limited` with `Retry-After`).
+- **Operator controls:** `GET/PUT /api/v1/agent/policy`, `GET/POST /api/v1/agent/tokens`, `DELETE /api/v1/agent/tokens/{id}`, and `GET /api/v1/agent/audit`. They require a trusted service token whose configured principal has `"admin": true` (or the local principal when no service tokens are configured). The controls are API-only on `main`; a dedicated UI panel or CLI is pending.
+- **Delegated agent tokens:** `tl_agent_<id>.<secret>` bearer tokens with `read` or `draft` scopes, off by default (`delegated_agents_enabled`). They work on `POST /api/v1/agent/mcp` (JSON-RPC 2.0), on `/v1/*`, and on the official-SDK `/mcp` endpoint when enabled. `commit_write` and operator endpoints return 403 `human_only_gate` for agent tokens. Agent calls are recorded in the bounded audit trail.
+- **Environment variables:** `QUORUMRELAY_PUBLIC_AGENTS_ENABLED`, `QUORUMRELAY_AI_TRAINING_ALLOWED`, `QUORUMRELAY_DELEGATED_AGENTS_ENABLED`, `QUORUMRELAY_AGENT_RATE_LIMIT_PER_MINUTE`, and `QUORUMRELAY_AGENT_ACCESS_PATH` (or `TOWNLIGHT_PROFILE_ROOT/agent-access/quorumrelay.json`).

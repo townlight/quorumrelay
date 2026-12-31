@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "product": "QuorumRelay",
+  "summary": "Standalone civic-data connector engine for retrieving, normalizing, searching, exporting, and planning authorized writes against public meeting systems.",
+  "version": "0.1.0.dev15",
+  "license": "Apache-2.0",
+  "homepage": "https://townlight.org/quorumrelay/",
+  "repository": "https://github.com/townlight/quorumrelay",
+  "agent_readiness_level": 0,
+  "unreleased_main_level": 3,
+  "platforms": [
+    {
+      "os": "cross-platform",
+      "arch": "any",
+      "install_kind": "source",
+      "download_url": "https://github.com/townlight/quorumrelay/releases/download/v0.1.0.dev15/quorumrelay-0.1.0.dev15-py3-none-any.whl",
+      "checksums_url": "https://github.com/townlight/quorumrelay/releases/download/v0.1.0.dev15/SHA256SUMS",
+      "signature_note": "Published v0.1.0.dev15 artifacts shipped before the Agent-Ready rollout under AGPL-3.0-only; current main source is Apache-2.0 for code and CC BY 4.0 for documents. No Agent-Ready tagged release exists yet; unreleased main targets Level 3.",
+      "silent_install": "python -m pip install ./quorumrelay-0.1.0.dev15-py3-none-any.whl",
+      "headless_bootstrap": "python -m pip install ./quorumrelay-0.1.0.dev15-py3-none-any.whl"
+    }
+  ],
+  "health_endpoints": [
+    "/health"
+  ],
+  "doctor_command": null,
+  "public_endpoints": {
+    "robots_txt": "/robots.txt",
+    "llms_txt": "/llms.txt",
+    "openapi_public": "/api/v1/public/openapi.json",
+    "api_base": "/api/v1/public",
+    "mcp_public": null,
+    "mcp_agent": "/api/v1/agent/mcp"
+  },
+  "operator_controls": {
+    "public_agents_default": true,
+    "ai_training_default": false,
+    "delegated_agents_default": false,
+    "token_auth": "scoped-bearer",
+    "policy_endpoints": [
+      "/api/v1/agent/policy",
+      "/api/v1/agent/tokens"
+    ],
+    "audit_endpoint": "/api/v1/agent/audit"
+  },
+  "human_only_gates": [
+    "commit_write (POST /v1/operations/commit_write, POST /v1/jobs/commit_write, MCP tool commit_write, and /mcp): delegated agent tokens are blocked; a human operator service token is required",
+    "Agent Access policy, token, and audit administration (/api/v1/agent/policy, /api/v1/agent/tokens, /api/v1/agent/audit): requires a trusted service token whose configured principal has admin: true (or the local principal in local-only mode); agent tokens are blocked",
+    "Provider credentials, tenant scopes, and write grants remain trusted operator configuration and are never accepted from agent requests",
+    "Existing full OpenAPI (/openapi.json) remains a service-token surface; on /v1/* and /mcp agent tokens are limited to read/draft scopes and blocked from commit_write and operator controls"
+  ]
+}

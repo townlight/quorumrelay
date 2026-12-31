@@ -20,6 +20,7 @@ from mcp.types import CallToolResult, ResourceLink, TextContent, ToolAnnotations
 
 from .. import __version__
 from ..storage import ProgressRecorder, update_operation
+from .agent_ready import TOKEN_PREFIX, BearerAuthFailure, VerifiedAgentPrincipal, agent_principal
 from .openapi import validate_result
 from .runtime import OPERATIONS, Principal, ServiceConfig, bound_request, execute, failure
 from .files import InputUploads
@@ -33,10 +34,20 @@ class ConfiguredTokenVerifier:
     external OAuth authorization server. This is not an authorization server.
     """
 
-    def __init__(self, config):
+    def __init__(self, config, agent_store=None):
         self.config = config
+        self.agent_store = agent_store
 
     async def verify_token(self, token):
+        if self.agent_store is not None and token.startswith(TOKEN_PREFIX):
+            result = self.agent_store.authenticate_bearer("Bearer " + token)
+            if isinstance(result, BearerAuthFailure):
+                return None
+            return AccessToken(token=token, client_id="agent", subject=f"agent:{result.token_id}",
+                               scopes=sorted(result.scopes),
+                               resource=self.config.public_url.rstrip("/") + "/mcp",
+                               claims={"iss": self.config.issuer_url, "agent_token_id": result.token_id,
+                                       "agent_token_name": result.token_name})
         principal = self.config.authenticate("Bearer " + token)
         if principal is None:
             return None
@@ -47,14 +58,15 @@ class ConfiguredTokenVerifier:
 
 
 def create_server(engine, principal: Principal | None = None, *, config: ServiceConfig | None = None,
-                  token_verifier=None, principal_resolver=None):
+                  token_verifier=None, principal_resolver=None, agent_store=None):
     principal = principal or Principal(client_id="mcp-stdio")
     options = {}
     if (token_verifier is None) != (principal_resolver is None):
         raise ValueError("External token verification and trusted principal resolution must be configured together.")
     if config and config.tokens:
         config.validate()
-        options = {"token_verifier": token_verifier or ConfiguredTokenVerifier(config), "auth": AuthSettings(
+        options = {"token_verifier": token_verifier or ConfiguredTokenVerifier(config, agent_store=agent_store),
+                   "auth": AuthSettings(
             issuer_url=config.issuer_url,
             resource_server_url=config.public_url.rstrip("/") + "/mcp",
             validate_token_resource=True,
@@ -67,23 +79,72 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
     uploads = InputUploads(engine, max_bytes=config.transfer_bytes if config else 200 * 1024 * 1024)
     server._civic_input_uploads = uploads
 
-    def caller(ctx):
+    def caller_info(ctx):
         if config is None:
-            return principal
+            return principal, None
         if config.tokens:
             token = get_access_token()
             if token is not None and principal_resolver is not None:
-                return principal_resolver(token)
-            return config.authenticate("Bearer " + token.token) if token else None
-        return config.local
+                return principal_resolver(token), None
+            if token is not None:
+                claims = getattr(token, "claims", None) or {}
+                token_id = claims.get("agent_token_id")
+                if agent_store is not None and token_id:
+                    verified = VerifiedAgentPrincipal(token_id=token_id,
+                                                      token_name=claims.get("agent_token_name") or "agent",
+                                                      scopes=frozenset(token.scopes or ()))
+                    return agent_principal(verified), verified
+                return config.authenticate("Bearer " + token.token), None
+            return None, None
+        return config.local, None
+
+    def caller(ctx):
+        return caller_info(ctx)[0]
+
+    def agent_precheck(agent, label):
+        if agent is None:
+            return None
+        retry_after = agent_store.check_rate_limit(agent.token_id)
+        if retry_after is not None:
+            agent_store.record_rejected("agent_rate_limited")
+            agent_store.record_rate_limited_audit(token_id=agent.token_id, token_name=agent.token_name)
+            payload = failure("agent_rate_limited", "Agent token rate limit exceeded.").public_dict()
+            return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
+                                  structured_content=payload, is_error=True)
+        return None
+
+    def agent_audit(agent, label, outcome, status_code=200):
+        if agent is None:
+            return
+        agent_store.record_audit(token_id=agent.token_id, token_name=agent.token_name,
+                                 method="POST", path_or_tool=label, outcome=outcome, status_code=status_code)
 
     def make_tool(operation):
         async def tool(request: dict, ctx: Context) -> CallToolResult:
-            identity = caller(ctx)
+            identity, agent = caller_info(ctx)
             if identity is None:
                 payload = failure("authentication_required", "Authenticated caller context is required.").public_dict()
                 return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
                                       structured_content=payload, is_error=True)
+            if agent is not None:
+                denied = agent_precheck(agent, f"mcp:tool:{operation}")
+                if denied is not None:
+                    return denied
+                if operation == "commit_write":
+                    agent_store.record_rejected("human_only_gate")
+                    payload = failure(
+                        "human_only_gate",
+                        "commit_write requires a human operator service token, not an agent Bearer token.",
+                    ).public_dict()
+                    agent_audit(agent, f"mcp:tool:{operation}", "human_only_gate")
+                    return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
+                                          structured_content=payload, is_error=True)
+                if operation not in identity.operations:
+                    payload = failure("permission_denied",
+                                      "Operation is not permitted by the agent token scope.").public_dict()
+                    agent_audit(agent, f"mcp:tool:{operation}", "forbidden_scope")
+                    return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
+                                          structured_content=payload, is_error=True)
             context, done = identity.context(), Event()
             cancelled_error = anyio.get_cancelled_exc_class()
             context.operation_id = uuid4().hex
@@ -92,6 +153,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                     request = bound_request(operation, request, config)
                 except (ValueError, TypeError):
                     payload = failure("invalid_request", "Invalid configured request bounds.").public_dict()
+                    agent_audit(agent, f"mcp:tool:{operation}", "invalid_request")
                     return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
                                           structured_content=payload, is_error=True)
             if operation == "cancel":
@@ -167,6 +229,10 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                 active[(context.scope, context.operation_id)] = context.cancellation
             try:
                 payload = await anyio.to_thread.run_sync(work, abandon_on_cancel=True)
+                if agent is not None:
+                    errors = payload.get("errors") or []
+                    outcome = errors[0].get("code") if errors else payload.get("status", "failed")
+                    agent_audit(agent, f"mcp:tool:{operation}", outcome)
                 content = [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, allow_nan=False))]
                 if operation == "export" and isinstance(payload.get("data"), dict) and payload["data"].get("artifact_id"):
                     artifact_id = payload["data"]["artifact_id"]
@@ -195,49 +261,77 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
             ),
         )
 
-    def upload_result(action):
+    def upload_result(action, agent=None, label="upload"):
         try:
             payload = OperationResult("completed", data=action()).public_dict()
         except (ValueError, TypeError):
             payload = failure("invalid_file", "Upload is invalid, unavailable, outside policy, or exceeds its bounds.").public_dict()
+        if agent is not None:
+            errors = payload.get("errors") or []
+            outcome = errors[0].get("code") if errors else payload.get("status", "failed")
+            agent_audit(agent, f"mcp:tool:{label}", outcome)
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
                               structured_content=payload, is_error=payload["status"] != "completed")
 
     @server.tool()
     async def upload_begin(filename: str, content_type: str, byte_length: int, ctx: Context) -> CallToolResult:
         """Begin a scoped bounded file input. Not a provider write."""
-        identity = caller(ctx)
+        identity, agent = caller_info(ctx)
+        if agent is not None:
+            denied = agent_precheck(agent, "mcp:tool:upload_begin")
+            if denied is not None:
+                return denied
         return upload_result(lambda: uploads.begin(filename=filename, content_type=content_type,
             byte_length=byte_length, context=identity.context()) if identity else
-            (_ for _ in ()).throw(ValueError("Authentication required.")))
+            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_begin")
 
     @server.tool()
     async def upload_chunk(upload_id: str, offset: int, content_base64: str, ctx: Context) -> CallToolResult:
         """Append at most 256 KiB, with exact retry-safe byte offset."""
-        identity = caller(ctx)
+        identity, agent = caller_info(ctx)
+        if agent is not None:
+            denied = agent_precheck(agent, "mcp:tool:upload_chunk")
+            if denied is not None:
+                return denied
         return upload_result(lambda: uploads.chunk(upload_id, offset=offset, content_base64=content_base64,
-            context=identity.context()) if identity else (_ for _ in ()).throw(ValueError("Authentication required.")))
+            context=identity.context()) if identity else (_ for _ in ()).throw(ValueError("Authentication required.")),
+            agent=agent, label="upload_chunk")
 
     @server.tool()
     async def upload_finish(upload_id: str, ctx: Context) -> CallToolResult:
         """Finish a scoped input and return its immutable file_handle and byte hash."""
-        identity = caller(ctx)
+        identity, agent = caller_info(ctx)
+        if agent is not None:
+            denied = agent_precheck(agent, "mcp:tool:upload_finish")
+            if denied is not None:
+                return denied
         return upload_result(lambda: uploads.finish(upload_id, context=identity.context()) if identity else
-            (_ for _ in ()).throw(ValueError("Authentication required.")))
+            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_finish")
 
     @server.tool()
     async def upload_abort(upload_id: str, ctx: Context) -> CallToolResult:
         """Discard an incomplete upload without performing a provider write."""
-        identity = caller(ctx)
+        identity, agent = caller_info(ctx)
+        if agent is not None:
+            denied = agent_precheck(agent, "mcp:tool:upload_abort")
+            if denied is not None:
+                return denied
         return upload_result(lambda: uploads.abort(upload_id, context=identity.context()) if identity else
-            (_ for _ in ()).throw(ValueError("Authentication required.")))
+            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_abort")
 
     @server.resource("civic-artifact://{artifact_id}/{offset}", mime_type="application/json")
     async def artifact_chunk(artifact_id: str, offset: str, ctx: Context) -> str:
         """Read a bounded 256 KiB export chunk. Each read rechecks current caller/source authorization."""
         import re
         from ..interchange import open_artifact
-        identity = caller(ctx)
+        identity, agent = caller_info(ctx)
+        if agent is not None:
+            retry_after = agent_store.check_rate_limit(agent.token_id)
+            if retry_after is not None:
+                agent_store.record_rejected("agent_rate_limited")
+                agent_store.record_rate_limited_audit(token_id=agent.token_id, token_name=agent.token_name)
+                raise ValueError("Agent token rate limit exceeded.")
+            agent_audit(agent, "mcp:resource:artifact_chunk", "ok")
         if identity is None or not re.fullmatch(r"[0-9a-f]{48}", artifact_id) or not re.fullmatch(r"[0-9]{1,12}", offset):
             raise ValueError("Invalid or unauthorized artifact resource.")
         start = int(offset)

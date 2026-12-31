@@ -2,6 +2,11 @@
 
 License note: versions already released keep the license they shipped with (AGPL-3.0-only); new versions are Apache-2.0 for code and CC BY 4.0 for documents.
 
+## Unreleased
+
+- **Agent-Ready Standard v1.0 (Level 3 on `main`):** Added `install-manifest.json`, `docs/AGENT-API.md`, and `docs/llms.txt`. A configured service now exposes `/robots.txt` with `Content-Signal`, `/llms.txt`, a filtered public-only `/api/v1/public/openapi.json`, public read routes `/api/v1/public/info` and `/api/v1/public/providers`, operator policy/token/audit controls under `/api/v1/agent/`, a scoped-bearer JSON-RPC 2.0 MCP endpoint at `/api/v1/agent/mcp`, and human-only gates. Delegated agent tokens (`tl_agent_...`, `read`/`draft` scopes) are off by default and blocked from `commit_write` and operator endpoints. The official-SDK `/mcp` verifier also accepts agent tokens. Trusted service principals gained an optional `admin` flag for operator controls. The published `0.1.0.dev15` preview predates these files (Level 0).
+- **Documentation:** Corrected `docs/ARCHITECTURE.md` current-state wording (published dev15 wheel, 74 additive parser hooks) and `README.md` links to `townlight.org`.
+
 ## 0.1.0.dev15 · November 18, 2026
 
 - **TownCloud:** Fixed agenda, minutes and packet retrieval for the direct published listing and municipal pages that embed it. The retrieval uses the same source format selection as discovery and keeps the existing scoped download-origin checks. Further TownCloud writes remain parked. [Reader guide](TOWNCLOUD-AGENDA.md)

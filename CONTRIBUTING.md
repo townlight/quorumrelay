@@ -52,6 +52,15 @@ website under `site/`. Update them with changed behavior. Regenerate source API
 downloads with `python scripts/build_api_docs.py`. Keep status/coverage labels
 honest and preserve older artifact receipts as dated evidence.
 
+Agent-Ready contract checks (from a checkout with the standard available):
+
+```sh
+python <forkcommons-.github>/tools/forkcommons-agent-check/agent_check.py verify-manifest install-manifest.json
+python -X utf8 -m pytest tests/test_agent_ready.py -q
+```
+
+Keep `docs/llms.txt` in sync with the live `/llms.txt` output; `tests/test_agent_ready.py` compares them.
+
 ```sh
 cd site
 npm ci

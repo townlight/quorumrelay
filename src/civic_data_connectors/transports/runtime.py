@@ -31,6 +31,7 @@ class Principal:
     authorization: frozenset[str] = frozenset()
     credentials: dict = field(default_factory=dict, repr=False)
     allowed_namespaces: frozenset[str] | None = None
+    admin: bool = False
 
     def context(self) -> OperationContext:
         args = dict(principal=self.principal, client_id=self.client_id, tenant=self.tenant,
@@ -46,6 +47,8 @@ class Principal:
         if not isinstance(value, dict):
             raise ValueError("A trusted principal policy must be an object.")
         value = dict(value)
+        if "admin" in value and not isinstance(value["admin"], bool):
+            raise ValueError("Trusted admin flag must be a boolean.")
         for key in ("operations", "authorization", "allowed_namespaces"):
             if key in value and not (key == "allowed_namespaces" and value[key] is None):
                 if not isinstance(value[key], list) or any(not isinstance(x, str) for x in value[key]):
@@ -63,7 +66,7 @@ class ServiceConfig:
     port: int = 8765
     allow_network: bool = False
     tokens: dict[str, Principal] = field(default_factory=dict, repr=False)
-    local: Principal = field(default_factory=lambda: Principal(client_id="local-service"))
+    local: Principal = field(default_factory=lambda: Principal(client_id="local-service", admin=True))
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "[::1]")
     allowed_origins: tuple[str, ...] = ()
     json_bytes: int = 24 * 1024 * 1024
