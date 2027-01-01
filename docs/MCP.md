@@ -124,6 +124,15 @@ HTTP clients may instead use the authenticated `/v1/files/ARTIFACT_ID` stream.
 Use these paths for large files; inline result/event sizes also depend on the
 MCP client's configured SSE event limit.
 
+## Agent-Ready MCP endpoints
+
+Unreleased `main` adds two operator-controlled ways for delegated agents to use MCP. Both are off by default (`delegated_agents_enabled` is false) and both require a scoped `Authorization: Bearer tl_agent_<id>.<secret>` token issued through the operator API; see [the Agent API guide](AGENT-API.md).
+
+- **`POST /api/v1/agent/mcp`** is a Starlette-native JSON-RPC 2.0 endpoint (protocol version `2025-06-18`) with `initialize`, `ping`, `tools/list`, `tools/call`, and notification handling. Tools are `quorumrelay_health` plus one tool per engine operation (`providers`, `capabilities`, `identify`, `validate_source`, `discover`, `fetch`, `normalize`, `search`, `import_preview`, `import_bundle`, `export`, `plan_write`, `commit_write`, `receipt`, `status`, `cancel`). Operation tools take `{"request": {...}}` and return the complete schema `2.0.0` engine envelope in `structuredContent`. The only supported scope is `read` (all read operations except `import_bundle`; `draft` is rejected with `422`); `plan_write` is not granted to delegated agent tokens. `commit_write` is always blocked by the human-only gate (`human_only_gate`). Every call is rate-limited per token and audited; `ping` is counted but not audited.
+- **`/mcp`** remains the official-SDK Streamable HTTP transport. When the Agent-Ready store is present, the built-in `ConfiguredTokenVerifier` also accepts `tl_agent_...` tokens and maps them to a least-privilege agent principal with the same scope and human-only rules.
+
+When delegated agent access is disabled, `/api/v1/agent/mcp` returns 403 `delegated_agents_disabled`; when enabled, a missing token returns 401 `agent_token_required`.
+
 ## Executable synthetic examples
 
 `examples/mock_workflow.py` starts an engine with the real write adapters and

@@ -4,7 +4,7 @@ Python **0.1.0.dev15**, TypeScript **0.1.0-dev.15**, schema **2.0.0**.
 
 QuorumRelay is a transport-neutral civic-data engine. The Python engine owns the shared operation and result contract, provider adapters, capture normalization, bounded search, interchange, and write coordination. Applications own caller identity, access policy, service lifecycle, persistent database location, editorial review, and mapping QuorumRelay records into their own canonical records.
 
-The package is independently installable. Its four current consumer examples—TownReporter, Townlight, TownRecord and Brief—are reference integrations; none is a required runtime dependency. The dev8 wheel and source were checked independently; these checks do not establish full provider catalogs, vendor acceptance, or live provider-write acceptance. See [the installed development receipt](verification/quorumrelay-development-08.json) and [the coverage map](ENGINE-COVERAGE.md).
+The package is independently installable. Its four current consumer examples—TownReporter, Townlight, TownRecord and Brief—are reference integrations; none is a required runtime dependency. The published dev15 wheel and current source are independently installable; see [the coverage map](ENGINE-COVERAGE.md) and the retained [dev8 development receipt](verification/quorumrelay-development-08.json). These checks do not establish full provider catalogs, vendor acceptance, or live provider-write acceptance.
 
 ## 1. Components and call path
 
@@ -97,7 +97,7 @@ Shared defaults are bounded: up to 1,000 records, 25 pages, 16 MiB parser bytes,
 
 A <code>CaptureBundle</code> groups records with the configured source, capture metadata and a compatibility projection. Each record keeps source identity separately from normalized hashes, upstream revision and the destination application’s record ID. Local IDs derived from capture position retain their derivation and stability limits; they are never relabeled as provider-issued IDs. Text segments retain the supplied field, citation and provenance. A missing transcript, document, timezone or meeting body remains unknown.
 
-The current fixed baseline preserves all 34 historical provider/input-format pairs. Twenty-eight additive parser hooks replay additional captured formats. These are separate from live discovery and from the selected provider’s exact operation coverage. Use the installed <code>providers</code> manifest and [capability inventory](capabilities/README.md) for provider-by-provider detail.
+The current fixed baseline preserves all 34 historical provider/input-format pairs. Seventy-four additive parser hooks replay additional captured formats. These are separate from live discovery and from the selected provider’s exact operation coverage. Use the installed <code>providers</code> manifest and [capability inventory](capabilities/README.md) for provider-by-provider detail.
 
 ## 3. Trust boundaries and scoped state
 
@@ -195,5 +195,57 @@ The engine exposes no arbitrary delete, vendor administration, unrestricted uplo
 | Search and interchange | <code>search.py</code>, <code>imports.py</code>, <code>interchange.py</code> | Local/native search, preview, explicit persistence, portable export and file artifacts |
 | Writes | <code>writes.py</code>, <code>write_adapters.py</code>, <code>write_transport.py</code>, <code>write_files.py</code> | Immutable plans, native field mapping, bounded transport, file staging and durable receipts |
 | Interfaces | <code>transports/</code>, <code>cli.py</code>, <code>client/</code> | HTTP, MCP, CLI and TypeScript request/response adaptation |
+| Agent-Ready | <code>transports/agent_ready/</code>, <code>transports/agent_ready.py</code> | Public discovery, policy and rate limit, scoped agent tokens, audit, agent MCP JSON-RPC and human-only gates |
 
-Read the [engine contract](ENGINE-CONTRACT.md) for types, bounds and extension protocols, the [write contract](WRITE-CONTRACT.md) for native mapping details, and the [user manual](USER-MANUAL.md) for installation and operating procedures.
+Read the [engine contract](ENGINE-CONTRACT.md) for types, bounds and extension protocols, the [write contract](WRITE-CONTRACT.md) for native mapping details, the [Agent-Ready guide](AGENT-API.md) for the public and delegated agent surface, and the [user manual](USER-MANUAL.md) for installation and operating procedures.
+
+## 6. Agent-Ready surface
+
+QuorumRelay implements the ForkCommons Agent-Ready Standard v1.0 on unreleased `main` (Level 3). The published `0.1.0.dev15` preview predates these files. Discovery routes are unauthenticated and governed by the operator's public-agent policy and a shared per-client rate limit; operator controls require a trusted service token whose principal has `admin: true` (in local-only mode with no configured service tokens, non-agent local requests use the local principal; agent tokens are still authenticated and gated); delegated agent tokens (`tl_agent_...`) are separate, read-only (all read operations except `import_bundle`), default off, and blocked from `commit_write` and operator endpoints. The agent MCP JSON-RPC endpoint at `/api/v1/agent/mcp`, agent tokens on `/v1/*`, and the official-SDK `/mcp` endpoint all resolve to a least-privilege engine principal; `/mcp` applies the same agent authentication, per-token rate limit, rejected-call counts, and audit trail to every request (including `initialize`, `tools/list`, and `resources/list`), and every agent call is recorded in the bounded audit trail, including timeouts and cancellations.
+
+~~~mermaid
+flowchart LR
+  subgraph Public["Unauthenticated public surface"]
+    Robots["/robots.txt"]
+    Llms["/llms.txt"]
+    OpenAPI["/api/v1/public/openapi.json"]
+    Info["/api/v1/public/info, /providers"]
+    Health["/health"]
+  end
+
+  subgraph Policy["AgentPublicPolicyMiddleware"]
+    Off["public_agents_enabled OFF switch"]
+    Limit["Shared per-client sliding-window rate limit"]
+  end
+
+  subgraph Operator["Operator controls (admin service token only)"]
+    PolicyAPI["/api/v1/agent/policy"]
+    TokensAPI["/api/v1/agent/tokens"]
+    AuditAPI["/api/v1/agent/audit"]
+  end
+
+  subgraph Agent["Delegated agent tokens (default off)"]
+    Token["tl_agent_<id>.<secret> read-only scope"]
+    AgentMCP["/api/v1/agent/mcp JSON-RPC"]
+    V1["/v1/* agent bearer"]
+    SdkMCP["/mcp official SDK verifier + agent guard"]
+    Gate["Human-only gate: commit_write and operator routes"]
+  end
+
+  Store["AgentAccessStore sidecar<br/>policy, token hashes, audit"]
+  Engine["Engine.execute"]
+
+  Public --> Policy --> Engine
+  Operator --> Store
+  Token --> AgentMCP --> Engine
+  Token --> V1 --> Engine
+  Token --> SdkMCP --> Engine
+  AgentMCP --> Gate
+  V1 --> Gate
+  SdkMCP --> Gate
+  AgentMCP --> Store
+  V1 --> Store
+  SdkMCP --> Store
+~~~
+
+See [docs/AGENT-API.md](AGENT-API.md) for endpoints, environment variables, the sidecar path, and examples.

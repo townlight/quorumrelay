@@ -21,4 +21,13 @@ This is a preview. Coverage differs by provider and by operation. Read [provider
 - [Overview](https://townlight.org/quorumrelay/)
 - [User manual](https://townlight.org/quorumrelay/docs/user-manual/)
 - [Developer guide](https://townlight.org/quorumrelay/docs/developer-guide/)
+- [Agent API guide](https://townlight.org/quorumrelay/docs/agent-api/)
 - [Source code](https://github.com/townlight/quorumrelay)
+
+## Agent-Ready
+
+- [Agent API guide](https://townlight.org/quorumrelay/docs/agent-api/)
+- [Install manifest](https://github.com/townlight/quorumrelay/blob/main/install-manifest.json)
+- [Live llms.txt copy](https://github.com/townlight/quorumrelay/blob/main/docs/llms.txt)
+- The published 0.1.0.dev15 preview predates the Agent-Ready files (Level 0). Unreleased main implements Level 3 for the standalone service: /robots.txt, /llms.txt, /api/v1/public/openapi.json, /api/v1/public/info, /api/v1/public/providers, operator policy/token/audit controls under /api/v1/agent/, a scoped-bearer MCP endpoint at /api/v1/agent/mcp, and human-only gates. Operator controls are API-only on main; delegated agent tokens are off by default.
+- This documentation website is static: it has no /api/... or /health endpoints.

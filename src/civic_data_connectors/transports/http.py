@@ -17,7 +17,7 @@ from starlette.datastructures import UploadFile
 from starlette.middleware import Middleware
 from starlette.exceptions import HTTPException
 from jsonschema.exceptions import ValidationError
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Mount, Route
 
@@ -32,12 +32,12 @@ HANDLE = re.compile(r"^[0-9a-f]{64}$")
 ARTIFACT = re.compile(r"^[0-9a-f]{48}$")
 
 
-def response(result, code=200):
+def response(result, code=200, headers=None):
     try:
         value = validate_result(result.public_dict())
     except (ValueError, TypeError, ValidationError):
         value, code = failure("invalid_result", "The operation returned a non-JSON result.").public_dict(), 500
-    return JSONResponse(value, status_code=code)
+    return JSONResponse(value, status_code=code, headers=headers)
 
 
 class RequestLimit:
@@ -81,8 +81,16 @@ class RequestLimit:
         try:
             # A streaming download has its own lifetime, not an input deadline.
             if scope["method"] in {"POST", "PUT", "PATCH"}:
-                with anyio.fail_after(self.config.request_timeout):
+                deadline_scope = anyio.CancelScope(
+                    deadline=anyio.current_time() + self.config.request_timeout
+                )
+                scope.setdefault("state", {})["civic_request_deadline_scope"] = deadline_scope
+                with deadline_scope:
                     await self.app(scope, bounded_receive, observed_send)
+                if deadline_scope.cancel_called and not started:
+                    await response(
+                        failure("deadline_exceeded", "Request exceeded the service deadline."), 503
+                    )(scope, receive, send)
             else:
                 await self.app(scope, bounded_receive, observed_send)
         except ValueError as error:
@@ -99,14 +107,66 @@ class RequestLimit:
 def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifier=None, mcp_principal_resolver=None):
     config = config or ServiceConfig()
     config.validate()
+    from .agent_ready import (
+        AgentPublicPolicyMiddleware,
+        BearerAuthFailure,
+        SlidingWindowRateLimiter,
+        agent_principal,
+        authorization_header_values,
+        build_agent_ready,
+        create_agent_store,
+        parse_agent_authorization,
+    )
+
+    store = create_agent_store()
+    limiter = SlidingWindowRateLimiter()
     jobs, jobs_lock = {}, Lock()
     executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="civic-job")
 
     def authenticate(request):
-        principal = config.authenticate(request.headers.get("authorization"))
+        values = authorization_header_values(request.headers)
+        agent_token, has_agent = parse_agent_authorization(values)
+        if has_agent:
+            if agent_token is None:
+                store.record_rejected("invalid_agent_token")
+                return None, response(failure("invalid_agent_token", "Invalid agent token format."), 401)
+            result = store.authenticate_bearer("Bearer " + agent_token)
+            if isinstance(result, BearerAuthFailure):
+                store.record_rejected(result.code)
+                headers = {"Retry-After": str(result.retry_after_secs)} if result.retry_after_secs else None
+                return None, response(failure(result.code, result.message), result.status, headers=headers)
+            retry_after = store.check_rate_limit(result.token_id)
+            if retry_after is not None:
+                store.record_rejected("agent_rate_limited")
+                store.record_rate_limited_audit(token_id=result.token_id, token_name=result.token_name)
+                return None, response(
+                    failure("agent_rate_limited", "Agent token rate limit exceeded."),
+                    429,
+                    headers={"Retry-After": str(retry_after)},
+                )
+            request.state.agent_token = result
+            return agent_principal(result), None
+        if len(values) > 1:
+            return None, response(failure("authentication_required", "A valid service bearer token is required."), 401)
+        header = values[0] if values else None
+        principal = config.authenticate(header)
         if principal is None:
             return None, response(failure("authentication_required", "A valid service bearer token is required."), 401)
         return principal, None
+
+    def finish(request, result, code=200, headers=None):
+        token = getattr(request.state, "agent_token", None)
+        if token is not None:
+            outcome = result.errors[0].code if result.errors else result.status
+            store.record_audit(
+                token_id=token.token_id,
+                token_name=token.token_name,
+                method=request.method,
+                path_or_tool=request.url.path,
+                outcome=outcome,
+                status_code=code,
+            )
+        return response(result, code=code, headers=headers)
 
     def run(operation, payload, principal, context, content):
         try:
@@ -137,11 +197,22 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
             return denied
         operation = request.path_params["operation"]
         if operation not in OPERATIONS:
-            return response(failure("unknown_operation", "Unknown API operation."), 404)
+            return finish(request, failure("unknown_operation", "Unknown API operation."), 404)
+        if operation == "commit_write" and getattr(request.state, "agent_token", None) is not None:
+            store.record_rejected("human_only_gate")
+            return finish(
+                request,
+                failure(
+                    "human_only_gate",
+                    "commit_write requires a human operator service token, not an agent Bearer token.",
+                ),
+                403,
+            )
         if operation not in principal.operations:
-            return response(failure("permission_denied", "Operation is not permitted by caller policy."), 403)
+            return finish(request, failure("permission_denied", "Operation is not permitted by caller policy."), 403)
         if request.headers.get("content-type", "").split(";")[0] != "application/json":
-            return response(failure("content_type", "Use application/json."), 415)
+            return finish(request, failure("content_type", "Use application/json."), 415)
+        context = None
         try:
             payload = await request.json()
             if not isinstance(payload, dict):
@@ -162,7 +233,9 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                     event.set()
             asynchronous = request.url.path.startswith("/v1/jobs/")
             if asynchronous and (engine.storage is None or operation in {"status", "cancel"}):
-                return response(failure("storage_required", "Background work requires configured durable storage."), 400)
+                return finish(
+                    request, failure("storage_required", "Background work requires configured durable storage."), 400
+                )
             if engine.storage is not None:
                 update_operation(engine.storage, context.operation_id, {
                     "operation": operation, "state": "running", "cancel_requested": False,
@@ -183,27 +256,59 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                 if len(jobs) > 64:
                     with jobs_lock:
                         jobs.pop((context.scope, context.operation_id), None)
-                    return response(failure("busy", "Too many bounded operations; retry later."), 503)
+                    return finish(request, failure("busy", "Too many bounded operations; retry later."), 503)
                 executor.submit(work)
-                return response(OperationResult("partial", data={
+                return finish(request, OperationResult("partial", data={
                     "state": "running", "status_operation": {"operation_id": context.operation_id},
                 }, operation_id=context.operation_id), 202)
             try:
                 result = await anyio.to_thread.run_sync(work, abandon_on_cancel=True)
             finally:
                 context.cancellation.set()
-            return response(result)
+            return finish(request, result)
         except (ValueError, TypeError, KeyError) as error:
             if str(error) == "transport_byte_limit":
-                raise
-            return response(failure("invalid_request", str(error)), 400)
+                return finish(
+                    request,
+                    failure("size_limit", "Request exceeds the configured transport byte limit."),
+                    413,
+                )
+            return finish(request, failure("invalid_request", str(error)), 400)
+        except BaseException as exc:
+            if context is not None:
+                context.cancellation.set()
+            deadline_scope = request.scope.get("state", {}).get("civic_request_deadline_scope")
+            deadline_exceeded = bool(
+                deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
+            )
+            if deadline_exceeded:
+                return finish(
+                    request,
+                    failure("deadline_exceeded", "Request exceeded the service deadline."),
+                    503,
+                )
+            token = getattr(request.state, "agent_token", None)
+            if token is not None:
+                if isinstance(exc, (anyio.get_cancelled_exc_class(), ClientDisconnect)):
+                    outcome, status_code = "cancelled", 499
+                else:
+                    outcome, status_code = "internal_error", 500
+                store.record_audit(
+                    token_id=token.token_id,
+                    token_name=token.token_name,
+                    method=request.method,
+                    path_or_tool=request.url.path,
+                    outcome=outcome,
+                    status_code=status_code,
+                )
+            raise
 
     async def upload(request: Request):
         principal, denied = authenticate(request)
         if denied:
             return denied
         if not file_input_allowed(principal.context()):
-            return response(failure("permission_denied", "File access is not permitted."), 403)
+            return finish(request, failure("permission_denied", "File access is not permitted."), 403)
         context = principal.context()
         kind = request.headers.get("content-type", "").split(";")[0]
         from ..interchange import stage_input
@@ -227,26 +332,59 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                     async for chunk in request.stream():
                         size += len(chunk)
                         if size > config.transfer_bytes:
-                            return response(failure("size_limit", "File exceeds configured transfer byte limit."), 413)
+                            return finish(request, failure("size_limit", "File exceeds configured transfer byte limit."), 413)
                         staging.write(chunk)
                     staging.seek(0)
                     metadata = await anyio.to_thread.run_sync(lambda: stage(staging, filename, content_type))
             else:
-                return response(failure("content_type", "Use multipart/form-data or application/octet-stream."), 415)
-            return response(OperationResult("completed", data=metadata))
+                return finish(request, failure("content_type", "Use multipart/form-data or application/octet-stream."), 415)
+            return finish(request, OperationResult("completed", data=metadata))
         except ValueError as error:
             if str(error) == "transport_byte_limit":
-                raise
+                return finish(
+                    request,
+                    failure("size_limit", "Request exceeds the configured transport byte limit."),
+                    413,
+                )
             limit = "exceeds" in str(error) and "limit" in str(error)
-            return response(failure("size_limit" if limit else "invalid_file", str(error)), 413 if limit else 400)
+            return finish(request, failure("size_limit" if limit else "invalid_file", str(error)), 413 if limit else 400)
+        except TimeoutError:
+            return finish(
+                request,
+                failure("deadline_exceeded", "Request exceeded the service deadline."),
+                503,
+            )
+        except BaseException as exc:
+            token = getattr(request.state, "agent_token", None)
+            if token is not None:
+                deadline_scope = request.scope.get("state", {}).get("civic_request_deadline_scope")
+                deadline_exceeded = bool(
+                    deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
+                )
+                if deadline_exceeded:
+                    outcome, status_code = "deadline_exceeded", 503
+                elif isinstance(exc, (anyio.get_cancelled_exc_class(), ClientDisconnect)):
+                    outcome, status_code = "cancelled", 499
+                else:
+                    outcome, status_code = "internal_error", 500
+                store.record_audit(
+                    token_id=token.token_id,
+                    token_name=token.token_name,
+                    method=request.method,
+                    path_or_tool=request.url.path,
+                    outcome=outcome,
+                    status_code=status_code,
+                )
+            raise
 
     async def download(request: Request):
         principal, denied = authenticate(request)
         if denied:
             return denied
         if "fetch" not in principal.operations and "export" not in principal.operations:
-            return response(failure("permission_denied", "File download is not permitted."), 403)
+            return finish(request, failure("permission_denied", "File download is not permitted."), 403)
         context = principal.context()
+        token = getattr(request.state, "agent_token", None)
         try:
             handle = request.path_params["handle"]
             if ARTIFACT.fullmatch(handle):
@@ -259,6 +397,10 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                     with source:
                         while chunk := source.read(1024 * 1024):
                             yield chunk
+                if token is not None:
+                    store.record_audit(token_id=token.token_id, token_name=token.token_name,
+                                       method=request.method, path_or_tool=request.url.path,
+                                       outcome="completed", status_code=200)
                 return StreamingResponse(artifact_chunks(), media_type="application/octet-stream", headers={
                     "Content-Disposition": 'attachment; filename="export.bin"',
                     "Content-Length": str(metadata["byte_length"]), "X-Content-Type-Options": "nosniff",
@@ -272,17 +414,23 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                 with source as stream:
                     while chunk := stream.read(1024 * 1024):
                         yield chunk
+            if token is not None:
+                store.record_audit(token_id=token.token_id, token_name=token.token_name,
+                                   method=request.method, path_or_tool=request.url.path,
+                                   outcome="completed", status_code=200)
             return StreamingResponse(chunks(), media_type="application/octet-stream", headers={
                 "Content-Disposition": 'attachment; filename="capture.bin"',
                 "Content-Length": str(item["byte_length"]),
                 "X-Content-Type-Options": "nosniff",
             })
         except ValueError:
-            return response(failure("not_found", "No downloadable file exists in this caller scope."), 404)
+            return finish(request, failure("not_found", "No downloadable file exists in this caller scope."), 404)
 
     async def info(request):
         principal, denied = authenticate(request)
-        return denied or response(OperationResult("completed", data={
+        if denied:
+            return denied
+        return finish(request, OperationResult("completed", data={
             "version": __version__, "schema_version": "2.0.0", "api_version": "v1",
             "operations": sorted(principal.operations),
         }))
@@ -298,12 +446,13 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
         Route("/v1/files", upload, methods=["POST"]),
         Route("/v1/files/{handle}", download, methods=["GET"]),
     ]
+    routes.extend(build_agent_ready(engine=engine, config=config, store=store, limiter=limiter))
     mcp_server = None
     if config.mcp:
         from .mcp import create_server, http_app
         mcp_server = create_server(engine, config=config, token_verifier=mcp_token_verifier,
-                                   principal_resolver=mcp_principal_resolver)
-        routes.append(Mount("/", app=http_app(mcp_server, config)))
+                                   principal_resolver=mcp_principal_resolver, agent_store=store)
+        routes.append(Mount("/", app=http_app(mcp_server, config, agent_store=store)))
 
     @asynccontextmanager
     async def lifespan(app):
@@ -327,6 +476,9 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
 
     app = Starlette(routes=routes, lifespan=lifespan,
                     exception_handlers={HTTPException: http_error},
-                    middleware=[Middleware(RequestLimit, config=config)])
-    app.state.engine, app.state.config = engine, config
+                    middleware=[
+                        Middleware(RequestLimit, config=config),
+                        Middleware(AgentPublicPolicyMiddleware, store=store, limiter=limiter),
+                    ])
+    app.state.engine, app.state.config, app.state.agent_access_store = engine, config, store
     return app

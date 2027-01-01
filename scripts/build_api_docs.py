@@ -31,7 +31,8 @@ def main():
         "These files describe an application-hosted service. The documentation website does not",
         "operate a public provider API or accept credentials. Run your own configured service.", "",
         "[Operation requests and examples](OPERATION-REQUESTS.md) · [Integration guide](DEVELOPER-GUIDE.md) · "
-        "[HTTP details](INTERFACES.md) · [MCP](MCP.md) · [OpenAPI JSON download](api/openapi.json)", "",
+        "[HTTP details](INTERFACES.md) · [MCP](MCP.md) · [Agent API guide](AGENT-API.md) · "
+        "[OpenAPI JSON download](api/openapi.json)", "",
         "## HTTP endpoints", "",
         "Operation endpoints accept a shared JSON request and return the complete schema 2.0.0",
         "result envelope. Provider-specific request details and coverage remain important; the",
@@ -53,6 +54,10 @@ def main():
         "enabled in trusted service configuration. HTTP service authentication uses a service",
         "bearer token, separate from upstream provider credentials. See the integration guide",
         "for policy, networking, files, asynchronous jobs and cancellation.", "",
+        "Unreleased `main` also exposes the Agent-Ready surface: `/robots.txt`, `/llms.txt`,",
+        "`/api/v1/public/openapi.json`, `/api/v1/public/info`, `/api/v1/public/providers`,",
+        "operator controls under `/api/v1/agent/`, and a scoped-bearer JSON-RPC 2.0 endpoint",
+        "at `/api/v1/agent/mcp`. See [the Agent API guide](AGENT-API.md) for details.", "",
         "## JSON schemas", "",
         "The downloadable files below are the actual packaged schema resources, not hand-written",
         "approximations. Schemas use JSON Schema 2020-12. Preserve the original capture and unknown",
