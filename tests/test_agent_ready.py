@@ -7,6 +7,7 @@ import json
 import time
 from pathlib import Path
 
+from starlette.requests import ClientDisconnect
 from starlette.testclient import TestClient
 
 from civic_data_connectors import __version__
@@ -19,9 +20,11 @@ from civic_data_connectors.transports.agent_ready import (
     VerifiedAgentPrincipal,
     agent_principal,
     build_public_openapi,
+    load_policy_from_env,
     matches_public_path,
     strip_root_prefix,
 )
+from civic_data_connectors.transports.agent_ready.policy import env_public_agents_forced_off
 from civic_data_connectors.transports.http import create_app
 from civic_data_connectors.transports.mcp import ConfiguredTokenVerifier
 from civic_data_connectors.transports.runtime import (
@@ -1544,10 +1547,19 @@ def test_slow_body_read_timeouts_are_audited(tmp_path: Path) -> None:
         assert (expected_target, "deadline_exceeded", 503) in entries, (path, entries[:5])
 
 
-def test_body_too_large_records_size_limit_audit(tmp_path: Path) -> None:
+def test_body_too_large_records_size_limit_audit(monkeypatch, tmp_path: Path) -> None:
     engine = build_engine(database=tmp_path / "agent.sqlite")
     config = ServiceConfig(mcp=True, json_bytes=64)
     app = create_app(engine, config)
+    store = app.state.agent_access_store
+    original_record_audit = store.record_audit
+    audit_calls: list[dict] = []
+
+    def spy_record_audit(**kwargs):
+        audit_calls.append(kwargs)
+        return original_record_audit(**kwargs)
+
+    monkeypatch.setattr(store, "record_audit", spy_record_audit)
     with TestClient(app, base_url="http://127.0.0.1") as client:
         reader = _create_token(client, "reader", ["read"])
         bearer = reader["bearer_token"]
@@ -1565,10 +1577,20 @@ def test_body_too_large_records_size_limit_audit(tmp_path: Path) -> None:
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "providers", "arguments": {"request": big}}},
         )
         assert mcp.status_code == 413, mcp.text
+        mcp_agent = _mcp(
+            client,
+            bearer,
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "providers", "arguments": {"request": big}}},
+        )
+        assert mcp_agent.status_code == 413, mcp_agent.text
         audit = client.get("/api/v1/agent/audit", headers=ADMIN_HEADERS).json()
         entries = [(e["path_or_tool"], e["outcome"], e["status_code"]) for e in audit["entries"]]
         assert ("/v1/operations/providers", "size_limit", 413) in entries, entries
         assert ("mcp:http:POST", "size_limit", 413) in entries, entries
+        assert ("mcp:body", "size_limit", 413) in entries, entries
+    mcp_body_calls = [call for call in audit_calls if call.get("path_or_tool") == "mcp:body"]
+    assert mcp_body_calls, audit_calls
+    assert all(call.get("lock_timeout_s") == 0.25 for call in mcp_body_calls), mcp_body_calls
 
 
 def test_v1_upload_audit_records_success_and_error(tmp_path: Path) -> None:
@@ -1680,3 +1702,186 @@ def test_docs_do_not_claim_draft_scope_is_supported() -> None:
         text = (ROOT / rel).read_text(encoding="utf-8")
         for phrase in forbidden:
             assert phrase not in text, (rel, phrase)
+
+
+def test_mcp_guard_does_not_write_ok_when_client_hangs_up_before_reply_completes(tmp_path: Path) -> None:
+    from civic_data_connectors.transports.mcp import McpAgentGuardMiddleware, _claim_audit_state
+
+    store = AgentAccessStore(tmp_path / "state.json")
+    store.update_policy(delegated_agents_enabled=True)
+    _, bearer = store.create_token(name="reader", scopes=["read"])
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "providers", "arguments": {"request": {}}},
+    }
+    body = json.dumps(payload).encode("utf-8")
+    headers = [
+        ("Host", "127.0.0.1"),
+        ("Content-Type", "application/json"),
+        ("Authorization", "Bearer " + bearer),
+        ("Accept", "application/json, text/event-stream"),
+    ]
+
+    async def incomplete_app(scope, receive, send):
+        await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"application/json")]})
+        await send({
+            "type": "http.response.body",
+            "body": b'{"jsonrpc": "2.0", "id": 1, "result": {"content": []}}',
+            "more_body": True,
+        })
+
+    guard = McpAgentGuardMiddleware(incomplete_app, config=ServiceConfig(), agent_store=store)
+    status, _, exc = _asgi_request(guard, method="POST", path="/mcp", headers=headers, body_chunks=[body])
+    assert status == 200
+    assert exc is None
+    assert store.audit_snapshot()["entries"] == []
+
+    state: dict = {}
+    assert _claim_audit_state(state) is True
+    assert _claim_audit_state(state) is False
+    store.record_audit(
+        token_id="tok-test",
+        token_name="reader",
+        method="POST",
+        path_or_tool="mcp:tool:providers",
+        outcome="provider_failed",
+        status_code=200,
+    )
+    entries = [(e["path_or_tool"], e["outcome"], e["status_code"]) for e in store.audit_snapshot()["entries"]]
+    assert entries == [("mcp:tool:providers", "provider_failed", 200)]
+
+    complete_store = AgentAccessStore(tmp_path / "complete.json")
+    complete_store.update_policy(delegated_agents_enabled=True)
+    _, complete_bearer = complete_store.create_token(name="reader", scopes=["read"])
+
+    async def complete_app(scope, receive, send):
+        await receive()
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"application/json")]})
+        await send({
+            "type": "http.response.body",
+            "body": b'{"jsonrpc": "2.0", "id": 1, "result": {"content": []}}',
+            "more_body": False,
+        })
+
+    complete_guard = McpAgentGuardMiddleware(complete_app, config=ServiceConfig(), agent_store=complete_store)
+    complete_headers = [
+        ("Host", "127.0.0.1"),
+        ("Content-Type", "application/json"),
+        ("Authorization", "Bearer " + complete_bearer),
+        ("Accept", "application/json, text/event-stream"),
+    ]
+    status, _, exc = _asgi_request(complete_guard, method="POST", path="/mcp", headers=complete_headers, body_chunks=[body])
+    assert status == 200
+    assert exc is None
+    entries = [(e["path_or_tool"], e["outcome"], e["status_code"]) for e in complete_store.audit_snapshot()["entries"]]
+    assert entries == [("mcp:tool:providers", "ok", 200)]
+
+
+def test_client_disconnect_during_body_read_is_recorded_as_cancelled(tmp_path: Path) -> None:
+    engine = build_engine(database=tmp_path / "agent.sqlite")
+    app = create_app(engine, ServiceConfig(mcp=True))
+    store = app.state.agent_access_store
+    store.update_policy(delegated_agents_enabled=True)
+    _, bearer = store.create_token(name="reader", scopes=["read"])
+
+    for path, content_type, expected_target in (
+        ("/v1/operations/providers", "application/json", "/v1/operations/providers"),
+        ("/v1/files", "application/octet-stream", "/v1/files"),
+        ("/api/v1/agent/mcp", "application/json", "mcp:body"),
+    ):
+        before = len(store.audit_snapshot()["entries"])
+        _, _, exc = _asgi_request(
+            app,
+            method="POST",
+            path=path,
+            headers=[
+                ("Host", "127.0.0.1"),
+                ("Content-Type", content_type),
+                ("Authorization", "Bearer " + bearer),
+                ("Accept", "application/json, text/event-stream"),
+                ("X-File-Name", "empty.bin"),
+            ],
+            body_chunks=[],
+        )
+        assert isinstance(exc, ClientDisconnect), (path, exc)
+        entries = [(e["path_or_tool"], e["outcome"], e["status_code"]) for e in store.audit_snapshot()["entries"]]
+        assert len(entries) == before + 1, (path, entries)
+        assert entries[0] == (expected_target, "cancelled", 499), (path, entries[:3])
+
+
+def test_record_audit_lock_timeout_is_counted_not_raised(monkeypatch, tmp_path: Path) -> None:
+    import importlib
+
+    store_module = importlib.import_module("civic_data_connectors.transports.agent_ready.store")
+    store = AgentAccessStore(tmp_path / "state.json")
+    captured: dict = {}
+
+    def busy_lock(lock_path, timeout_s=5.0):
+        captured["timeout_s"] = timeout_s
+        raise TimeoutError("lock busy")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store_module, "_interprocess_lock", busy_lock)
+        store.record_audit(
+            token_id="tok-test",
+            token_name="reader",
+            method="POST",
+            path_or_tool="mcp:tool:providers",
+            outcome="ok",
+            status_code=200,
+            lock_timeout_s=0.25,
+        )
+    assert captured["timeout_s"] == 0.25
+    snapshot = store.audit_snapshot()
+    assert snapshot["entries"] == []
+    assert snapshot["audit_persist_failures"] == 1
+
+
+def test_operator_routes_reject_duplicate_service_authorization_headers(tmp_path: Path) -> None:
+    app, _ = _make_app(tmp_path)
+    duplicate_headers = [
+        ("Authorization", "Bearer " + ADMIN_TOKEN),
+        ("Authorization", "Bearer " + READER_TOKEN),
+    ]
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        for path in ("/api/v1/agent/policy", "/api/v1/agent/tokens", "/api/v1/agent/audit"):
+            response = client.get(path, headers=duplicate_headers)
+            assert response.status_code == 401, (path, response.status_code, response.text)
+            assert response.json()["error"]["code"] == "authentication_required", (path, response.text)
+
+
+def test_forced_off_existing_sidecar_policy_is_not_overwritten(tmp_path: Path) -> None:
+    path = tmp_path / "agent-access.json"
+    existing = AgentAccessStore(path)
+    existing.update_policy(public_agents_enabled=True)
+    forced = AgentAccessStore(path, force_public_agents_disabled=True)
+    assert forced.policy().public_agents_enabled is False
+    updated = forced.update_policy(rate_limit_per_minute=7)
+    assert updated.public_agents_enabled is False
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["policy"]["public_agents_enabled"] is True
+    assert data["policy"]["rate_limit_per_minute"] == 7
+    reopened = AgentAccessStore(path)
+    assert reopened.policy().public_agents_enabled is True
+    assert reopened.policy().rate_limit_per_minute == 7
+
+
+def test_forced_off_env_value_is_new_sidecar_default(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("QUORUMRELAY_PUBLIC_AGENTS_ENABLED", "false")
+    path = tmp_path / "env-agent-access.json"
+    store = AgentAccessStore(
+        path,
+        valid_scopes=("read",),
+        default_policy=load_policy_from_env("QUORUMRELAY"),
+        force_public_agents_disabled=env_public_agents_forced_off("QUORUMRELAY"),
+    )
+    assert store.policy().public_agents_enabled is False
+    store.create_token(name="reader", scopes=["read"])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["policy"]["public_agents_enabled"] is False
+    monkeypatch.delenv("QUORUMRELAY_PUBLIC_AGENTS_ENABLED")
+    reopened = AgentAccessStore(path)
+    assert reopened.policy().public_agents_enabled is False

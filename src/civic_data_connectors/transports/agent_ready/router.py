@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import anyio
 from starlette.concurrency import run_in_threadpool
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
@@ -766,6 +766,7 @@ def build_agent_ready(
                 path_or_tool=path_or_tool,
                 outcome=outcome,
                 status_code=status_code,
+                lock_timeout_s=0.25,
             )
 
         retry_after = await run_in_threadpool(store.check_rate_limit, auth_result.token_id)
@@ -800,7 +801,7 @@ def build_agent_ready(
             )
             if deadline_exceeded:
                 _audit_now("mcp:body", "deadline_exceeded", 503)
-            elif isinstance(exc, anyio.get_cancelled_exc_class()):
+            elif isinstance(exc, (anyio.get_cancelled_exc_class(), ClientDisconnect)):
                 _audit_now("mcp:body", "cancelled", 499)
             else:
                 _audit_now("mcp:body", "internal_error", 500)

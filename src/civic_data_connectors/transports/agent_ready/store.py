@@ -379,8 +379,11 @@ class AgentAccessStore:
     def _forced_policy(self, policy: AgentAccessPolicy) -> AgentAccessPolicy:
         """Apply the environment forced-OFF override at read time only.
 
-        The override is never written back to the sidecar, so removing the
-        environment setting restores the operator's persisted policy.
+        The override is never written back over an existing sidecar policy, so
+        removing the environment setting restores the operator's persisted
+        policy. When no sidecar exists yet, the environment value is also the
+        default for the new sidecar (see ``load_policy_from_env``), so a new
+        file created while forced off persists ``public_agents_enabled=false``.
         """
         if not self._force_public_agents_disabled or not policy.public_agents_enabled:
             return policy
@@ -391,10 +394,10 @@ class AgentAccessStore:
             rate_limit_per_minute=policy.rate_limit_per_minute,
         )
 
-    def _lock_guard(self):
+    def _lock_guard(self, timeout_s: float = 5.0):
         if self._storage_unavailable:
             return nullcontext()
-        return _interprocess_lock(self._lock_path)
+        return _interprocess_lock(self._lock_path, timeout_s=timeout_s)
 
     @staticmethod
     def _mono_ms() -> int:
@@ -793,6 +796,7 @@ class AgentAccessStore:
         path_or_tool: str | None = None,
         target: str | None = None,
         now_ms: int | None = None,
+        lock_timeout_s: float = 5.0,
     ) -> None:
         resolved = path_or_tool if path_or_tool is not None else target
         if resolved is None:
@@ -807,13 +811,14 @@ class AgentAccessStore:
             outcome=_truncate(outcome, 64),
             status_code=status_code,
         )
-        with self._lock, self._lock_guard():
+        with self._lock:
             try:
-                self._sync_from_disk_locked(fail_on_io=True)
-                audit = [*self._state.audit, entry][-MAX_AUDIT_ENTRIES:]
-                nxt_state = _PersistedState(policy=self._state.policy, tokens=list(self._state.tokens), audit=audit)
-                self._persist_locked(nxt_state, "audit")
-            except AgentStoreError as exc:
+                with self._lock_guard(lock_timeout_s):
+                    self._sync_from_disk_locked(fail_on_io=True)
+                    audit = [*self._state.audit, entry][-MAX_AUDIT_ENTRIES:]
+                    nxt_state = _PersistedState(policy=self._state.policy, tokens=list(self._state.tokens), audit=audit)
+                    self._persist_locked(nxt_state, "audit")
+            except (AgentStoreError, TimeoutError, OSError) as exc:
                 self._audit_persist_failures += 1
                 LOGGER.warning("Failed to persist agent audit entry to %s: %s", self._path, exc)
 

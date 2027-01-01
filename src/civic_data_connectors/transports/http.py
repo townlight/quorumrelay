@@ -17,7 +17,7 @@ from starlette.datastructures import UploadFile
 from starlette.middleware import Middleware
 from starlette.exceptions import HTTPException
 from jsonschema.exceptions import ValidationError
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Mount, Route
 
@@ -289,7 +289,7 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                 )
             token = getattr(request.state, "agent_token", None)
             if token is not None:
-                if isinstance(exc, anyio.get_cancelled_exc_class()):
+                if isinstance(exc, (anyio.get_cancelled_exc_class(), ClientDisconnect)):
                     outcome, status_code = "cancelled", 499
                 else:
                     outcome, status_code = "internal_error", 500
@@ -363,7 +363,7 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                 )
                 if deadline_exceeded:
                     outcome, status_code = "deadline_exceeded", 503
-                elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                elif isinstance(exc, (anyio.get_cancelled_exc_class(), ClientDisconnect)):
                     outcome, status_code = "cancelled", 499
                 else:
                     outcome, status_code = "internal_error", 500

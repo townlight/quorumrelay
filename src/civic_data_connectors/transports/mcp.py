@@ -18,6 +18,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import Context
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, ResourceLink, TextContent, ToolAnnotations
+from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse
 
 from .. import __version__
@@ -108,12 +109,29 @@ def _agent_token_from_headers(values: list[str]) -> tuple[str | None, bool]:
     return parse_agent_authorization(values)
 
 
-def _mark_audit(ctx: Context) -> None:
-    """Mark the shared ASGI request state so the guard does not double-audit."""
+def _claim_audit_state(state: dict[str, Any]) -> bool:
+    """Atomically claim the single audit record for this request.
+
+    Returns True when this caller owns the record and should write it, False
+    when the guard or a tool handler already claimed it.
+    """
+    if state.get("mcp_audit_recorded"):
+        return False
+    state["mcp_audit_recorded"] = True
+    return True
+
+
+def _claim_audit(ctx: Context) -> bool:
+    """Claim the audit record for a tool/resource handler context.
+
+    When the context has no HTTP scope (for example stdio), the handler is
+    always allowed to write its record.
+    """
     request = getattr(getattr(ctx, "request_context", None), "request", None)
     scope = getattr(request, "scope", None)
-    if isinstance(scope, dict):
-        scope.setdefault("state", {})["mcp_audit_recorded"] = True
+    if not isinstance(scope, dict):
+        return True
+    return _claim_audit_state(scope.setdefault("state", {}))
 
 
 def _guard_rate_checked(headers) -> bool:
@@ -260,6 +278,8 @@ class McpAgentGuardMiddleware:
         http_method = scope.get("method", "POST")
 
         def record(target: str, outcome: str, status_code: int) -> None:
+            if not _claim_audit_state(state):
+                return
             self.agent_store.record_audit(
                 token_id=auth_result.token_id,
                 token_name=auth_result.token_name,
@@ -301,7 +321,7 @@ class McpAgentGuardMiddleware:
                 )
                 if deadline_exceeded:
                     outcome, status_code = "deadline_exceeded", 503
-                elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                elif isinstance(exc, (anyio.get_cancelled_exc_class(), ClientDisconnect)):
                     outcome, status_code = "cancelled", 499
                 else:
                     outcome, status_code = "internal_error", 500
@@ -344,7 +364,7 @@ class McpAgentGuardMiddleware:
         else:
             label = f"mcp:http:{http_method}"
 
-        status_holder: dict[str, Any] = {"status": 200, "body": bytearray()}
+        status_holder: dict[str, Any] = {"status": 200, "body": bytearray(), "complete": False}
 
         async def wrapped_send(message):
             if message["type"] == "http.response.start":
@@ -354,6 +374,8 @@ class McpAgentGuardMiddleware:
                 if chunk and len(status_holder["body"]) < 65536:
                     status_holder["body"].extend(chunk[: 65536 - len(status_holder["body"])])
             await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                status_holder["complete"] = True
 
         def fallback_target() -> str:
             if skip_kind == "tool":
@@ -365,7 +387,7 @@ class McpAgentGuardMiddleware:
         try:
             await self.app(scope, replay_receive, wrapped_send)
         except TimeoutError:
-            if skip_kind != "ping" and not state.get("mcp_audit_recorded"):
+            if skip_kind != "ping":
                 record(fallback_target(), "deadline_exceeded", 503)
             raise
         except BaseException as exc:
@@ -373,10 +395,10 @@ class McpAgentGuardMiddleware:
             deadline_exceeded = bool(
                 deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
             )
-            if skip_kind != "ping" and not state.get("mcp_audit_recorded"):
+            if skip_kind != "ping":
                 if deadline_exceeded:
                     outcome, status_code = "deadline_exceeded", 503
-                elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                elif isinstance(exc, (anyio.get_cancelled_exc_class(), ClientDisconnect)):
                     outcome, status_code = "cancelled", 499
                 else:
                     outcome, status_code = "internal_error", 500
@@ -387,8 +409,12 @@ class McpAgentGuardMiddleware:
             return
         if state.get("mcp_audit_recorded"):
             return
+        complete = bool(status_holder["complete"])
         if skip_kind == "resource":
             target = "mcp:resource:artifact_chunk"
+            if not complete:
+                record(target, "cancelled", 499)
+                return
             body_bytes = bytes(status_holder["body"])
             if status_code >= 400:
                 record(target, "http_error", status_code)
@@ -403,6 +429,11 @@ class McpAgentGuardMiddleware:
             return
         if skip_kind == "tool":
             target = f"mcp:tool:{_label(tool_name)}"
+            if not complete:
+                # The reply was not fully sent (for example the client hung up
+                # while the tool was still running). The tool handler owns the
+                # audit record in that case, so do not write a false "ok" here.
+                return
             body_bytes = bytes(status_holder["body"])
             if status_code >= 400:
                 record(target, "http_error", status_code)
@@ -420,7 +451,9 @@ class McpAgentGuardMiddleware:
             return
         outcome = predetermined_outcome
         if outcome is None:
-            if status_code >= 400:
+            if not complete:
+                outcome, status_code = "cancelled", 499
+            elif status_code >= 400:
                 outcome = "http_error"
             else:
                 body_bytes = bytes(status_holder["body"])
@@ -500,10 +533,10 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
     def agent_audit(agent, label, outcome, status_code=200, ctx=None):
         if agent is None:
             return
+        if ctx is not None and not _claim_audit(ctx):
+            return
         agent_store.record_audit(token_id=agent.token_id, token_name=agent.token_name,
                                  method="POST", path_or_tool=label, outcome=outcome, status_code=status_code)
-        if ctx is not None:
-            _mark_audit(ctx)
 
     def make_tool(operation):
         async def tool(request: dict, ctx: Context) -> CallToolResult:
@@ -656,7 +689,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                     )
                     if deadline_exceeded:
                         outcome, status_code = "deadline_exceeded", 503
-                    elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                    elif isinstance(exc, (anyio.get_cancelled_exc_class(), ClientDisconnect)):
                         outcome, status_code = "cancelled", 499
                     else:
                         outcome, status_code = "internal_error", 500
