@@ -32,9 +32,11 @@ from .router import (
     HumanOnlyAccessError,
     agent_principal,
     assert_human_only_route,
+    authorization_header_values,
     build_agent_ready,
     build_public_openapi_paths,
     create_agent_store,
+    parse_agent_authorization,
     resolve_agent_access_path,
 )
 from .store import (
@@ -77,6 +79,7 @@ __all__ = [
     "VerifiedAgentPrincipal",
     "agent_principal",
     "assert_human_only_route",
+    "authorization_header_values",
     "build_agent_ready",
     "build_public_openapi",
     "build_public_openapi_paths",
@@ -84,6 +87,7 @@ __all__ = [
     "env_flag",
     "load_policy_from_env",
     "matches_public_path",
+    "parse_agent_authorization",
     "render_content_signal",
     "render_llms_txt",
     "render_robots_txt",

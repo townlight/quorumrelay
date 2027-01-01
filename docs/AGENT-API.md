@@ -22,7 +22,7 @@ QuorumRelay is a standalone connector engine. The Agent-Ready surface is Starlet
 
 The public-agents switch defaults to on. When the operator turns it off, `/llms.txt`, `/api/v1/public/openapi.json`, `/api/v1/public/info`, and `/api/v1/public/providers` return `403` with `{"error": {"code": "public_agents_disabled"}}`; `/health` and `/robots.txt` stay available. A polite per-client sliding-window rate limit (default 60 requests/minute) returns `429 public_rate_limited` with `Retry-After`. Discovery routes (`/llms.txt`, `/api/v1/public/openapi.json`) and public routes (`/api/v1/public/info`, `/api/v1/public/providers`) share one per-client bucket.
 
-The existing full OpenAPI document at `GET /openapi.json` remains a service-token surface and the public OpenAPI intentionally omits it. Authenticated service routes (`/v1/*`, `/mcp`) accept either a service token or an enabled scoped agent token (see below).
+The existing full OpenAPI document at `GET /openapi.json` is served without authentication (it is a service description document) and the public OpenAPI intentionally omits it. Authenticated service routes (`/v1/*`, `/mcp`) accept either a service token or an enabled scoped agent token (see below).
 
 ## Operator controls
 

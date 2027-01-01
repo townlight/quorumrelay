@@ -47,6 +47,6 @@
     "commit_write (POST /v1/operations/commit_write, POST /v1/jobs/commit_write, MCP tool commit_write, and /mcp): delegated agent tokens are blocked; a human operator service token is required",
     "Agent Access policy, token, and audit administration (/api/v1/agent/policy, /api/v1/agent/tokens, /api/v1/agent/audit): requires a trusted service token whose configured principal has admin: true (or the local principal in local-only mode); agent tokens are blocked",
     "Provider credentials, tenant scopes, and write grants remain trusted operator configuration and are never accepted from agent requests",
-    "Existing full OpenAPI (/openapi.json) remains a service-token surface; on /v1/* and /mcp agent tokens are limited to read-only scope (excluding import_bundle) and blocked from commit_write and operator controls"
+    "Existing full OpenAPI (/openapi.json) is served without authentication as a service description document; on /v1/* and /mcp agent tokens are limited to read-only scope (excluding import_bundle) and blocked from commit_write and operator controls"
   ]
 }

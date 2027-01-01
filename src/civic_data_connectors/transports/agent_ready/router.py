@@ -113,22 +113,74 @@ class HumanOnlyAccessError(Exception):
         self.detail = detail
 
 
-def _iter_bearer_tokens(request: Request) -> list[str]:
-    tokens: list[str] = []
-    for raw in request.headers.getlist("authorization"):
-        for header_part in raw.split(","):
-            parts = header_part.strip().split(None, 1)
-            if len(parts) != 2 or parts[0].lower() != "bearer":
+def authorization_header_values(headers: Any) -> list[str]:
+    """Return every Authorization header value from Starlette Headers or ASGI headers."""
+    if headers is None:
+        return []
+    getlist = getattr(headers, "getlist", None)
+    if callable(getlist):
+        try:
+            return [str(value) for value in getlist("authorization")]
+        except Exception:  # noqa: BLE001 — fall back to generic mapping access
+            pass
+    values: list[str] = []
+    multi = getattr(headers, "multi_items", None)
+    if callable(multi):
+        for key, value in multi():
+            if str(key).lower() == "authorization":
+                values.append(str(value))
+        return values
+    items = getattr(headers, "items", None)
+    if callable(items):
+        for key, value in items():
+            if str(key).lower() == "authorization":
+                values.append(str(value))
+    return values
+
+
+def parse_agent_authorization(values: list[str]) -> tuple[str | None, bool]:
+    """Return (agent_token, has_agent_marker) from Authorization header values.
+
+    Any header part containing ``tl_agent_`` is treated as an agent token
+    attempt. Only one clean ``Bearer tl_agent_...`` header is accepted; other
+    schemes, duplicates, or mixed forms return ``(None, True)`` so callers
+    reject instead of falling back to a local or service principal.
+    """
+    candidates: list[str] = []
+    parts_total = 0
+    has_marker = False
+    invalid = False
+    for raw in values:
+        for part in str(raw).split(","):
+            part = part.strip()
+            if not part:
                 continue
-            tokens.append(parts[1].strip())
-    return tokens
+            parts_total += 1
+            if TOKEN_PREFIX not in part.lower():
+                continue
+            has_marker = True
+            pieces = part.split()
+            if (
+                len(pieces) == 2
+                and pieces[0].lower() == "bearer"
+                and pieces[1].lower().startswith(TOKEN_PREFIX)
+            ):
+                candidates.append(pieces[1])
+            else:
+                invalid = True
+    if not has_marker:
+        return None, False
+    if invalid or len(candidates) != 1 or parts_total != 1:
+        return None, True
+    return candidates[0], True
 
 
 def assert_human_only_route(request: Request) -> None:
-    """Reject delegated agent Bearer tokens on human-only administrative actions."""
-    for token_part in _iter_bearer_tokens(request):
-        if token_part.lower().startswith(TOKEN_PREFIX):
-            raise HumanOnlyAccessError()
+    """Reject any delegated agent token form on human-only administrative actions."""
+    values = authorization_header_values(request.headers)
+    _, has_agent = parse_agent_authorization(values)
+    if has_agent:
+        raise HumanOnlyAccessError()
 
 
 def agent_principal(verified: VerifiedAgentPrincipal):
@@ -457,7 +509,18 @@ def build_agent_ready(
                 status_code=exc.status_code,
                 content={"error": {"code": "human_only_gate", "message": exc.detail}},
             )
-        header = request.headers.get("authorization")
+        header_values = authorization_header_values(request.headers)
+        if len(header_values) > 1:
+            return None, JSONResponse(
+                status_code=401,
+                content={
+                    "error": {
+                        "code": "authentication_required",
+                        "message": "A single trusted service bearer token is required.",
+                    }
+                },
+            )
+        header = header_values[0] if header_values else None
         principal = config.authenticate(header)
         if principal is None:
             return None, JSONResponse(
@@ -656,9 +719,24 @@ def build_agent_ready(
                 content={"error": {"code": "method_not_allowed", "message": "MCP endpoint supports only POST."}},
                 headers={"Allow": "POST"},
             )
-        auth_result = await run_in_threadpool(
-            store.authenticate_bearer, request.headers.get("authorization")
-        )
+        auth_values = authorization_header_values(request.headers)
+        agent_token, has_agent = parse_agent_authorization(auth_values)
+        if has_agent:
+            if agent_token is None:
+                await run_in_threadpool(store.record_rejected, "invalid_agent_token")
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "error": {
+                            "code": "invalid_agent_token",
+                            "message": "Invalid agent token format.",
+                        }
+                    },
+                )
+            auth_header: str | None = "Bearer " + agent_token
+        else:
+            auth_header = auth_values[0] if len(auth_values) == 1 else None
+        auth_result = await run_in_threadpool(store.authenticate_bearer, auth_header)
         if isinstance(auth_result, BearerAuthFailure):
             await run_in_threadpool(store.record_rejected, auth_result.code)
             headers = {"Retry-After": str(auth_result.retry_after_secs)} if auth_result.retry_after_secs else {}
@@ -671,6 +749,17 @@ def build_agent_ready(
         async def _audit(path_or_tool: str, outcome: str, status_code: int) -> None:
             await run_in_threadpool(
                 store.record_audit,
+                token_id=auth_result.token_id,
+                token_name=auth_result.token_name,
+                method="POST",
+                path_or_tool=path_or_tool,
+                outcome=outcome,
+                status_code=status_code,
+            )
+
+        def _audit_now(path_or_tool: str, outcome: str, status_code: int) -> None:
+            """Synchronous audit for cancellation paths where awaiting is cancelled again."""
+            store.record_audit(
                 token_id=auth_result.token_id,
                 token_name=auth_result.token_name,
                 method="POST",
@@ -695,9 +784,27 @@ def build_agent_ready(
 
         try:
             payload = await request.json()
-        except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError):
+        except TimeoutError:
+            _audit_now("mcp:body", "deadline_exceeded", 503)
+            raise
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError) as exc:
+            if str(exc) == "transport_byte_limit":
+                _audit_now("mcp:body", "size_limit", 413)
+                raise
             await _audit("mcp:invalid_json", "parse_error", 400)
             return JSONResponse(status_code=400, content=_mcp_error(None, -32700, "Invalid JSON."))
+        except BaseException as exc:
+            deadline_scope = request.scope.get("state", {}).get("civic_request_deadline_scope")
+            deadline_exceeded = bool(
+                deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
+            )
+            if deadline_exceeded:
+                _audit_now("mcp:body", "deadline_exceeded", 503)
+            elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                _audit_now("mcp:body", "cancelled", 499)
+            else:
+                _audit_now("mcp:body", "internal_error", 500)
+            raise
         if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0":
             raw_id = payload.get("id") if isinstance(payload, dict) else None
             safe_id = raw_id if _valid_rpc_id(raw_id) else None

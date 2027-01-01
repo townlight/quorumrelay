@@ -27,6 +27,7 @@ from .agent_ready import (
     BearerAuthFailure,
     VerifiedAgentPrincipal,
     agent_principal,
+    parse_agent_authorization,
     strip_root_prefix,
 )
 from .openapi import validate_result
@@ -104,27 +105,15 @@ def _agent_token_from_headers(values: list[str]) -> tuple[str | None, bool]:
     schemes, mixed tokens, or duplicates are rejected rather than falling back
     to a local or service principal.
     """
-    candidates: list[str] = []
-    invalid = False
-    for raw in values:
-        for part in str(raw).split(","):
-            part = part.strip()
-            if not part or TOKEN_PREFIX not in part.lower():
-                continue
-            pieces = part.split()
-            if (
-                len(pieces) == 2
-                and pieces[0].lower() == "bearer"
-                and pieces[1].lower().startswith(TOKEN_PREFIX)
-            ):
-                candidates.append(pieces[1])
-            else:
-                invalid = True
-    if invalid or len(candidates) > 1:
-        return None, True
-    if len(candidates) == 1:
-        return candidates[0], True
-    return None, False
+    return parse_agent_authorization(values)
+
+
+def _mark_audit(ctx: Context) -> None:
+    """Mark the shared ASGI request state so the guard does not double-audit."""
+    request = getattr(getattr(ctx, "request_context", None), "request", None)
+    scope = getattr(request, "scope", None)
+    if isinstance(scope, dict):
+        scope.setdefault("state", {})["mcp_audit_recorded"] = True
 
 
 def _guard_rate_checked(headers) -> bool:
@@ -178,6 +167,28 @@ def _rpc_error_outcome(body: bytes) -> str | None:
                 -32602: "invalid_params",
             }.get(code, "error")
     return None
+
+
+def _rpc_result_is_error(body: bytes) -> bool:
+    if not body:
+        return False
+    text = body.decode("utf-8", errors="replace").strip()
+    candidates = [text]
+    for line in text.splitlines():
+        if line.startswith("data:"):
+            candidates.append(line[5:].strip())
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            payload = json.loads(candidate)
+        except (json.JSONDecodeError, RecursionError):
+            continue
+        if isinstance(payload, dict):
+            result = payload.get("result")
+            if isinstance(result, dict) and result.get("isError") is True:
+                return True
+    return False
 
 
 def _agent_error_response(
@@ -243,8 +254,21 @@ class McpAgentGuardMiddleware:
             )
             return await response(scope, receive, send)
 
+        state = scope.setdefault("state", {})
+        state["mcp_audit_recorded"] = False
         scope["headers"] = [*cleaned_headers, (_GUARD_HEADER, b"1")]
         http_method = scope.get("method", "POST")
+
+        def record(target: str, outcome: str, status_code: int) -> None:
+            self.agent_store.record_audit(
+                token_id=auth_result.token_id,
+                token_name=auth_result.token_name,
+                method=http_method,
+                path_or_tool=target,
+                outcome=outcome,
+                status_code=status_code,
+            )
+
         replay_receive = receive
         label: str | None = None
         predetermined_outcome: str | None = None
@@ -253,15 +277,36 @@ class McpAgentGuardMiddleware:
         if http_method == "POST":
             chunks: list[bytes] = []
             more = True
-            while more:
-                message = await receive()
-                if message["type"] == "http.request":
-                    chunk = message.get("body", b"")
-                    if chunk:
-                        chunks.append(chunk)
-                    more = message.get("more_body", False)
-                elif message["type"] == "http.disconnect":
-                    break
+            try:
+                while more:
+                    message = await receive()
+                    if message["type"] == "http.request":
+                        chunk = message.get("body", b"")
+                        if chunk:
+                            chunks.append(chunk)
+                        more = message.get("more_body", False)
+                    elif message["type"] == "http.disconnect":
+                        break
+            except ValueError as exc:
+                if str(exc) == "transport_byte_limit":
+                    record(f"mcp:http:{http_method}", "size_limit", 413)
+                raise
+            except TimeoutError:
+                record(f"mcp:http:{http_method}", "deadline_exceeded", 503)
+                raise
+            except BaseException as exc:
+                deadline_scope = scope.get("state", {}).get("civic_request_deadline_scope")
+                deadline_exceeded = bool(
+                    deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
+                )
+                if deadline_exceeded:
+                    outcome, status_code = "deadline_exceeded", 503
+                elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                    outcome, status_code = "cancelled", 499
+                else:
+                    outcome, status_code = "internal_error", 500
+                record(f"mcp:http:{http_method}", outcome, status_code)
+                raise
             body = b"".join(chunks)
             sent_body = False
 
@@ -310,52 +355,78 @@ class McpAgentGuardMiddleware:
                     status_holder["body"].extend(chunk[: 65536 - len(status_holder["body"])])
             await send(message)
 
-        def record(target: str, outcome: str, status_code: int) -> None:
-            self.agent_store.record_audit(
-                token_id=auth_result.token_id,
-                token_name=auth_result.token_name,
-                method=http_method,
-                path_or_tool=target,
-                outcome=outcome,
-                status_code=status_code,
-            )
+        def fallback_target() -> str:
+            if skip_kind == "tool":
+                return f"mcp:tool:{_label(tool_name)}"
+            if skip_kind == "resource":
+                return "mcp:resource:artifact_chunk"
+            return label or "mcp:unknown"
 
         try:
             await self.app(scope, replay_receive, wrapped_send)
         except TimeoutError:
-            if skip_kind is None:
-                record(label or "mcp:unknown", "deadline_exceeded", 503)
+            if skip_kind != "ping" and not state.get("mcp_audit_recorded"):
+                record(fallback_target(), "deadline_exceeded", 503)
             raise
-        except BaseException:
+        except BaseException as exc:
             deadline_scope = scope.get("state", {}).get("civic_request_deadline_scope")
             deadline_exceeded = bool(
                 deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
             )
-            if skip_kind is None:
-                record(
-                    label or "mcp:unknown",
-                    "deadline_exceeded" if deadline_exceeded else "cancelled",
-                    503 if deadline_exceeded else 499,
-                )
+            if skip_kind != "ping" and not state.get("mcp_audit_recorded"):
+                if deadline_exceeded:
+                    outcome, status_code = "deadline_exceeded", 503
+                elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                    outcome, status_code = "cancelled", 499
+                else:
+                    outcome, status_code = "internal_error", 500
+                record(fallback_target(), outcome, status_code)
             raise
         status_code = status_holder["status"]
-        if skip_kind in {"ping", "resource"}:
+        if skip_kind == "ping":
             return
-        if skip_kind == "tool":
-            target = f"mcp:tool:{_label(tool_name)}"
+        if state.get("mcp_audit_recorded"):
+            return
+        if skip_kind == "resource":
+            target = "mcp:resource:artifact_chunk"
+            body_bytes = bytes(status_holder["body"])
             if status_code >= 400:
                 record(target, "http_error", status_code)
             else:
-                rpc_error = _rpc_error_outcome(bytes(status_holder["body"]))
+                rpc_error = _rpc_error_outcome(body_bytes)
                 if rpc_error:
                     record(target, rpc_error, status_code)
+                elif _rpc_result_is_error(body_bytes):
+                    record(target, "invalid_resource", status_code)
+                else:
+                    record(target, "ok", status_code)
+            return
+        if skip_kind == "tool":
+            target = f"mcp:tool:{_label(tool_name)}"
+            body_bytes = bytes(status_holder["body"])
+            if status_code >= 400:
+                record(target, "http_error", status_code)
+            elif tool_name == "commit_write":
+                self.agent_store.record_rejected("human_only_gate")
+                record(target, "human_only_gate", status_code)
+            else:
+                rpc_error = _rpc_error_outcome(body_bytes)
+                if rpc_error:
+                    record(target, rpc_error, status_code)
+                elif _rpc_result_is_error(body_bytes):
+                    record(target, "invalid_params", status_code)
+                else:
+                    record(target, "ok", status_code)
             return
         outcome = predetermined_outcome
         if outcome is None:
             if status_code >= 400:
                 outcome = "http_error"
             else:
-                outcome = _rpc_error_outcome(bytes(status_holder["body"])) or "ok"
+                body_bytes = bytes(status_holder["body"])
+                outcome = _rpc_error_outcome(body_bytes) or (
+                    "invalid_params" if _rpc_result_is_error(body_bytes) else "ok"
+                )
         record(label or "mcp:unknown", outcome, status_code)
 
 
@@ -426,11 +497,13 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                                   structured_content=payload, is_error=True)
         return None
 
-    def agent_audit(agent, label, outcome, status_code=200):
+    def agent_audit(agent, label, outcome, status_code=200, ctx=None):
         if agent is None:
             return
         agent_store.record_audit(token_id=agent.token_id, token_name=agent.token_name,
                                  method="POST", path_or_tool=label, outcome=outcome, status_code=status_code)
+        if ctx is not None:
+            _mark_audit(ctx)
 
     def make_tool(operation):
         async def tool(request: dict, ctx: Context) -> CallToolResult:
@@ -450,13 +523,13 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                         "human_only_gate",
                         "commit_write requires a human operator service token, not an agent Bearer token.",
                     ).public_dict()
-                    agent_audit(agent, f"mcp:tool:{operation}", "human_only_gate")
+                    agent_audit(agent, f"mcp:tool:{operation}", "human_only_gate", ctx=ctx)
                     return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
                                           structured_content=payload, is_error=True)
                 if operation not in identity.operations:
                     payload = failure("permission_denied",
                                       "Operation is not permitted by the agent token scope.").public_dict()
-                    agent_audit(agent, f"mcp:tool:{operation}", "forbidden_scope")
+                    agent_audit(agent, f"mcp:tool:{operation}", "forbidden_scope", ctx=ctx)
                     return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
                                           structured_content=payload, is_error=True)
             context, done = identity.context(), Event()
@@ -467,7 +540,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                     request = bound_request(operation, request, config)
                 except (ValueError, TypeError):
                     payload = failure("invalid_request", "Invalid configured request bounds.").public_dict()
-                    agent_audit(agent, f"mcp:tool:{operation}", "invalid_request")
+                    agent_audit(agent, f"mcp:tool:{operation}", "invalid_request", ctx=ctx)
                     return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
                                           structured_content=payload, is_error=True)
             if operation == "cancel":
@@ -553,7 +626,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                 if agent is not None:
                     errors = payload.get("errors") or []
                     outcome = errors[0].get("code") if errors else payload.get("status", "failed")
-                    agent_audit(agent, f"mcp:tool:{operation}", outcome)
+                    agent_audit(agent, f"mcp:tool:{operation}", outcome, ctx=ctx)
                     audited = True
                 content = [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, allow_nan=False))]
                 if operation == "export" and isinstance(payload.get("data"), dict) and payload["data"].get("artifact_id"):
@@ -566,14 +639,14 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                 )
             except TimeoutError:
                 if agent is not None and not audited:
-                    agent_audit(agent, f"mcp:tool:{operation}", "deadline_exceeded", 503)
+                    agent_audit(agent, f"mcp:tool:{operation}", "deadline_exceeded", 503, ctx=ctx)
                 payload = failure("deadline_exceeded", "Request exceeded the service deadline.").public_dict()
                 return CallToolResult(
                     content=[TextContent(type="text", text=json.dumps(payload))],
                     structured_content=payload,
                     is_error=True,
                 )
-            except BaseException:
+            except BaseException as exc:
                 if agent is not None and not audited:
                     request_obj = getattr(ctx.request_context, "request", None)
                     scope = getattr(request_obj, "scope", None) or {}
@@ -581,12 +654,13 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                     deadline_exceeded = bool(
                         deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
                     )
-                    agent_audit(
-                        agent,
-                        f"mcp:tool:{operation}",
-                        "deadline_exceeded" if deadline_exceeded else "cancelled",
-                        503 if deadline_exceeded else 499,
-                    )
+                    if deadline_exceeded:
+                        outcome, status_code = "deadline_exceeded", 503
+                    elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                        outcome, status_code = "cancelled", 499
+                    else:
+                        outcome, status_code = "internal_error", 500
+                    agent_audit(agent, f"mcp:tool:{operation}", outcome, status_code, ctx=ctx)
                 raise
             finally:
                 context.cancellation.set()
@@ -607,7 +681,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
             ),
         )
 
-    def upload_result(action, agent=None, label="upload"):
+    def upload_result(action, agent=None, label="upload", ctx=None):
         try:
             payload = OperationResult("completed", data=action()).public_dict()
         except (ValueError, TypeError):
@@ -615,7 +689,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
         if agent is not None:
             errors = payload.get("errors") or []
             outcome = errors[0].get("code") if errors else payload.get("status", "failed")
-            agent_audit(agent, f"mcp:tool:{label}", outcome)
+            agent_audit(agent, f"mcp:tool:{label}", outcome, ctx=ctx)
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(payload))],
                               structured_content=payload, is_error=payload["status"] != "completed")
 
@@ -629,7 +703,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                 return denied
         return upload_result(lambda: uploads.begin(filename=filename, content_type=content_type,
             byte_length=byte_length, context=identity.context()) if identity else
-            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_begin")
+            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_begin", ctx=ctx)
 
     @server.tool()
     async def upload_chunk(upload_id: str, offset: int, content_base64: str, ctx: Context) -> CallToolResult:
@@ -641,7 +715,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
                 return denied
         return upload_result(lambda: uploads.chunk(upload_id, offset=offset, content_base64=content_base64,
             context=identity.context()) if identity else (_ for _ in ()).throw(ValueError("Authentication required.")),
-            agent=agent, label="upload_chunk")
+            agent=agent, label="upload_chunk", ctx=ctx)
 
     @server.tool()
     async def upload_finish(upload_id: str, ctx: Context) -> CallToolResult:
@@ -652,7 +726,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
             if denied is not None:
                 return denied
         return upload_result(lambda: uploads.finish(upload_id, context=identity.context()) if identity else
-            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_finish")
+            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_finish", ctx=ctx)
 
     @server.tool()
     async def upload_abort(upload_id: str, ctx: Context) -> CallToolResult:
@@ -663,7 +737,7 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
             if denied is not None:
                 return denied
         return upload_result(lambda: uploads.abort(upload_id, context=identity.context()) if identity else
-            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_abort")
+            (_ for _ in ()).throw(ValueError("Authentication required.")), agent=agent, label="upload_abort", ctx=ctx)
 
     @server.resource("civic-artifact://{artifact_id}/{offset}", mime_type="application/json")
     async def artifact_chunk(artifact_id: str, offset: str, ctx: Context) -> str:
@@ -676,28 +750,28 @@ def create_server(engine, principal: Principal | None = None, *, config: Service
             if retry_after is not None:
                 agent_store.record_rejected("agent_rate_limited")
                 agent_store.record_rate_limited_audit(token_id=agent.token_id, token_name=agent.token_name)
-                agent_audit(agent, "mcp:resource:artifact_chunk", "agent_rate_limited", 429)
+                agent_audit(agent, "mcp:resource:artifact_chunk", "agent_rate_limited", 429, ctx=ctx)
                 raise ValueError("Agent token rate limit exceeded.")
         if identity is None or not re.fullmatch(r"[0-9a-f]{48}", artifact_id) or not re.fullmatch(r"[0-9]{1,12}", offset):
             if agent is not None:
-                agent_audit(agent, "mcp:resource:artifact_chunk", "invalid_resource", 400)
+                agent_audit(agent, "mcp:resource:artifact_chunk", "invalid_resource", 400, ctx=ctx)
             raise ValueError("Invalid or unauthorized artifact resource.")
         start = int(offset)
         try:
             metadata, source = open_artifact(engine, artifact_id, context=identity.context())
         except ValueError:
             if agent is not None:
-                agent_audit(agent, "mcp:resource:artifact_chunk", "not_found", 404)
+                agent_audit(agent, "mcp:resource:artifact_chunk", "not_found", 404, ctx=ctx)
             raise
         with source:
             if start > metadata["byte_length"]:
                 if agent is not None:
-                    agent_audit(agent, "mcp:resource:artifact_chunk", "invalid_offset", 400)
+                    agent_audit(agent, "mcp:resource:artifact_chunk", "invalid_offset", 400, ctx=ctx)
                 raise ValueError("Artifact offset exceeds the file length.")
             source.seek(start)
             chunk = source.read(256 * 1024)
         if agent is not None:
-            agent_audit(agent, "mcp:resource:artifact_chunk", "ok")
+            agent_audit(agent, "mcp:resource:artifact_chunk", "ok", ctx=ctx)
         end = start + len(chunk)
         return json.dumps({"artifact_id": artifact_id, "offset": start, "byte_length": metadata["byte_length"],
                            "sha256": metadata["sha256"], "content_base64": base64.b64encode(chunk).decode(),

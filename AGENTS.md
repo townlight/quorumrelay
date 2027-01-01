@@ -14,7 +14,7 @@ QuorumRelay is the standalone civic-data connector engine under the Townlight or
 
 - Unreleased `main` implements Level 3 for the standalone service; the published `0.1.0.dev15` release is Level 0. Keep `install-manifest.json`, `docs/AGENT-API.md`, `docs/llms.txt`, and the live routes in sync.
 - `docs/llms.txt` must equal the live `GET /llms.txt` output; `tests/test_agent_ready.py` enforces this.
-- Delegated agent tokens (`tl_agent_...`) are off by default, carry `read` or `draft` scopes, and are blocked from `commit_write` and operator endpoints (`human_only_gate`). Operator controls require a trusted service token whose principal has `"admin": true`.
+- Delegated agent tokens (`tl_agent_...`) are off by default, carry the `read` scope only (without `import_bundle`), and are blocked from `commit_write` and operator endpoints (`human_only_gate`). Operator controls require a trusted service token whose principal has `"admin": true`.
 - Never weaken the public-agents OFF switch, shared public rate limit, public OpenAPI filtering, or human-only gates.
 
 ## Checks

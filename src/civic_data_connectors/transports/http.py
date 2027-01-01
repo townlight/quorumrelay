@@ -108,13 +108,14 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
     config = config or ServiceConfig()
     config.validate()
     from .agent_ready import (
-        TOKEN_PREFIX,
         AgentPublicPolicyMiddleware,
         BearerAuthFailure,
         SlidingWindowRateLimiter,
         agent_principal,
+        authorization_header_values,
         build_agent_ready,
         create_agent_store,
+        parse_agent_authorization,
     )
 
     store = create_agent_store()
@@ -123,9 +124,13 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
     executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="civic-job")
 
     def authenticate(request):
-        header = request.headers.get("authorization")
-        if header and TOKEN_PREFIX in header.lower():
-            result = store.authenticate_bearer(header)
+        values = authorization_header_values(request.headers)
+        agent_token, has_agent = parse_agent_authorization(values)
+        if has_agent:
+            if agent_token is None:
+                store.record_rejected("invalid_agent_token")
+                return None, response(failure("invalid_agent_token", "Invalid agent token format."), 401)
+            result = store.authenticate_bearer("Bearer " + agent_token)
             if isinstance(result, BearerAuthFailure):
                 store.record_rejected(result.code)
                 headers = {"Retry-After": str(result.retry_after_secs)} if result.retry_after_secs else None
@@ -141,6 +146,9 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                 )
             request.state.agent_token = result
             return agent_principal(result), None
+        if len(values) > 1:
+            return None, response(failure("authentication_required", "A valid service bearer token is required."), 401)
+        header = values[0] if values else None
         principal = config.authenticate(header)
         if principal is None:
             return None, response(failure("authentication_required", "A valid service bearer token is required."), 401)
@@ -260,9 +268,13 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
             return finish(request, result)
         except (ValueError, TypeError, KeyError) as error:
             if str(error) == "transport_byte_limit":
-                raise
+                return finish(
+                    request,
+                    failure("size_limit", "Request exceeds the configured transport byte limit."),
+                    413,
+                )
             return finish(request, failure("invalid_request", str(error)), 400)
-        except BaseException:
+        except BaseException as exc:
             if context is not None:
                 context.cancellation.set()
             deadline_scope = request.scope.get("state", {}).get("civic_request_deadline_scope")
@@ -277,13 +289,17 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
                 )
             token = getattr(request.state, "agent_token", None)
             if token is not None:
+                if isinstance(exc, anyio.get_cancelled_exc_class()):
+                    outcome, status_code = "cancelled", 499
+                else:
+                    outcome, status_code = "internal_error", 500
                 store.record_audit(
                     token_id=token.token_id,
                     token_name=token.token_name,
                     method=request.method,
                     path_or_tool=request.url.path,
-                    outcome="cancelled",
-                    status_code=499,
+                    outcome=outcome,
+                    status_code=status_code,
                 )
             raise
 
@@ -325,9 +341,41 @@ def create_app(engine, config: ServiceConfig | None = None, *, mcp_token_verifie
             return finish(request, OperationResult("completed", data=metadata))
         except ValueError as error:
             if str(error) == "transport_byte_limit":
-                raise
+                return finish(
+                    request,
+                    failure("size_limit", "Request exceeds the configured transport byte limit."),
+                    413,
+                )
             limit = "exceeds" in str(error) and "limit" in str(error)
             return finish(request, failure("size_limit" if limit else "invalid_file", str(error)), 413 if limit else 400)
+        except TimeoutError:
+            return finish(
+                request,
+                failure("deadline_exceeded", "Request exceeded the service deadline."),
+                503,
+            )
+        except BaseException as exc:
+            token = getattr(request.state, "agent_token", None)
+            if token is not None:
+                deadline_scope = request.scope.get("state", {}).get("civic_request_deadline_scope")
+                deadline_exceeded = bool(
+                    deadline_scope is not None and getattr(deadline_scope, "cancel_called", False)
+                )
+                if deadline_exceeded:
+                    outcome, status_code = "deadline_exceeded", 503
+                elif isinstance(exc, anyio.get_cancelled_exc_class()):
+                    outcome, status_code = "cancelled", 499
+                else:
+                    outcome, status_code = "internal_error", 500
+                store.record_audit(
+                    token_id=token.token_id,
+                    token_name=token.token_name,
+                    method=request.method,
+                    path_or_tool=request.url.path,
+                    outcome=outcome,
+                    status_code=status_code,
+                )
+            raise
 
     async def download(request: Request):
         principal, denied = authenticate(request)

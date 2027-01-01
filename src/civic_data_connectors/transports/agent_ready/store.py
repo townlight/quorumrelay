@@ -366,9 +366,7 @@ class AgentAccessStore:
         self._last_raw_sha256: str | None = None
         try:
             with _interprocess_lock(self._lock_path):
-                self._state = self._apply_forced_off(
-                    self._load_initial(default_policy or AgentAccessPolicy())
-                )
+                self._state = self._load_initial(default_policy or AgentAccessPolicy())
         except (OSError, TimeoutError) as exc:
             LOGGER.warning(
                 "Unable to initialize agent access sidecar lock %s (%s); failing closed in memory.",
@@ -378,18 +376,19 @@ class AgentAccessStore:
             self._storage_unavailable = True
             self._state = _closed_state()
 
-    def _apply_forced_off(self, state: _PersistedState) -> _PersistedState:
-        if not self._force_public_agents_disabled or not state.policy.public_agents_enabled:
-            return state
-        return _PersistedState(
-            policy=AgentAccessPolicy(
-                public_agents_enabled=False,
-                ai_training_allowed=state.policy.ai_training_allowed,
-                delegated_agents_enabled=state.policy.delegated_agents_enabled,
-                rate_limit_per_minute=state.policy.rate_limit_per_minute,
-            ),
-            tokens=list(state.tokens),
-            audit=list(state.audit),
+    def _forced_policy(self, policy: AgentAccessPolicy) -> AgentAccessPolicy:
+        """Apply the environment forced-OFF override at read time only.
+
+        The override is never written back to the sidecar, so removing the
+        environment setting restores the operator's persisted policy.
+        """
+        if not self._force_public_agents_disabled or not policy.public_agents_enabled:
+            return policy
+        return AgentAccessPolicy(
+            public_agents_enabled=False,
+            ai_training_allowed=policy.ai_training_allowed,
+            delegated_agents_enabled=policy.delegated_agents_enabled,
+            rate_limit_per_minute=policy.rate_limit_per_minute,
         )
 
     def _lock_guard(self):
@@ -479,7 +478,7 @@ class AgentAccessStore:
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError, KeyError, TypeError) as exc:
             self._state = self._quarantine_and_close_locked(exc, corrupt_digest=digest)
             return
-        self._state = self._apply_forced_off(state)
+        self._state = state
         self._last_raw_sha256 = digest
 
     def _load_initial(self, default_policy: AgentAccessPolicy) -> _PersistedState:
@@ -487,7 +486,7 @@ class AgentAccessStore:
             raw_bytes = self._read_bytes_with_retry()
         except FileNotFoundError:
             self._last_raw_sha256 = None
-            return self._apply_forced_off(_PersistedState(policy=default_policy.clamped()))
+            return _PersistedState(policy=default_policy.clamped())
         except OSError as exc:
             LOGGER.warning(
                 "Unable to read agent access sidecar %s on boot (%s); failing closed in memory without modifying file.",
@@ -500,7 +499,7 @@ class AgentAccessStore:
             parsed = json.loads(raw_bytes.decode("utf-8"))
             state = _state_from_dict(parsed)
             self._last_raw_sha256 = hashlib.sha256(raw_bytes).hexdigest()
-            return self._apply_forced_off(state)
+            return state
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError, KeyError, TypeError) as exc:
             return self._quarantine_and_close_locked(
                 exc, corrupt_digest=hashlib.sha256(raw_bytes).hexdigest()
@@ -520,7 +519,7 @@ class AgentAccessStore:
     def policy(self) -> AgentAccessPolicy:
         with self._lock, self._lock_guard():
             self._sync_from_disk_locked()
-            return self._state.policy
+            return self._forced_policy(self._state.policy)
 
     def update_policy(
         self,
@@ -559,7 +558,7 @@ class AgentAccessStore:
                 audit=list(self._state.audit),
             )
             self._persist_locked(nxt_state, "policy")
-            return nxt_policy
+            return self._forced_policy(nxt_policy)
 
     def list_tokens(self) -> list[AgentTokenSummary]:
         with self._lock, self._lock_guard():
